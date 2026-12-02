@@ -35,6 +35,13 @@ import kotlinx.coroutines.withTimeoutOrNull
 object Installs {
 
     const val PARALLEL = 3
+
+    /**
+     * How long to wait for a committed session's final status. A dialog the user cancels or
+     * backs out of ends at once: Android's installer reports STATUS_FAILURE_ABORTED. Only a
+     * dialog never shown or never answered (the user left Store) runs into this limit.
+     * Store's own update waits behind such an install until then.
+     */
     private const val RESULT_TIMEOUT_MS = 30 * 60 * 1000L
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)

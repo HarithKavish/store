@@ -92,6 +92,9 @@ class ApkInstaller(context: Context) {
      * died mid-download. Committed ones are kept, since they may be waiting on the user.
      */
     fun abandonStaleSessions() {
+        // SessionInfo.isCommitted() exists from API 29 (Q): see the SDK's
+        // platforms/android-34/data/api-versions.xml, "isCommitted()Z since 29". Below that a
+        // committed session cannot be told from a stale one, so nothing is touched there.
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return
         runCatching {
             installer.mySessions.filter { !it.isCommitted }.forEach { abandon(it.sessionId) }
