@@ -24,16 +24,27 @@ app in the ecosystem.
   catalogue entry (`slug: "store"`, `package_name: com.harithkavish.store`)
   goes through the identical path — that's what makes self-update fall out for
   free.
-- `update/UpdateManager` downloads the chosen APK via `DownloadManager` and
-  hands it to the system installer once the download completes
-  (`update/DownloadCompleteReceiver`), the same install-intent mechanism
-  Jarvis's own in-app updater already uses.
+- `update/Installs` runs every install, the way Google Play does:
+  - Up to three apps download at once.
+  - `update/ApkInstaller` streams each APK straight into a `PackageInstaller` session and
+    commits it. There is no `DownloadManager` and no temporary file.
+  - `update/InstallResultReceiver` gets each session's status.
+  - Store's own update always goes last, because installing it ends the running app.
 
-**Platform limit worth knowing:** Android always requires one tap to confirm
-an install/update through its system Package Installer — there's no way for a
-sideloaded, non-system app to install silently. "Update all"
-(`update/UpdateAllCoordinator`) queues every app with an update and downloads
-them one at a time, but each still ends in that one confirmation tap.
+**What still needs a tap**
+- **A first install:** Android's own confirmation dialog appears, once per app. Store shows
+  the dialogs one at a time as the downloads finish, never stacked.
+- **An update, on Android 12+:** no tap when two conditions hold.
+  - Store installed the copy being updated, or Store is updating itself.
+  - The app targets a recent enough SDK (`USER_ACTION_NOT_REQUIRED` plus the
+    `UPDATE_PACKAGES_WITHOUT_USER_ACTION` permission).
+
+  A copy that came from somewhere else may ask once; after Store has installed it, its updates
+  are silent. The SDK rule moves up each Android release (Android 16 needs targetSdk 34 or
+  later, Android 17 needs 35), so apps should keep their targetSdk current.
+- **Older versions:** Store 0.0.2 and earlier used `DownloadManager` and the installer intent.
+  Its completion broadcast never reached the unexported receiver, so rows stayed on
+  "Downloading" until the app was reopened.
 
 ## Building
 

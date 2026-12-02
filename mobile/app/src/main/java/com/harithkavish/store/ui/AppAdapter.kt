@@ -10,6 +10,7 @@ import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
 import com.harithkavish.store.R
+import com.harithkavish.store.update.InstallState
 import kotlinx.coroutines.Job
 
 /**
@@ -56,21 +57,21 @@ class AppAdapter(
         holder.category.text = row.app.category
         holder.category.visibility = if (row.app.category.isBlank()) View.GONE else View.VISIBLE
 
-        ActionButtons.style(holder.action, status)
+        ActionButtons.style(holder.action, status, row.install)
         holder.action.setOnClickListener { onAction(row) }
         holder.itemView.setOnClickListener(if (status == AppStatus.UP_TO_DATE) View.OnClickListener { onAction(row) } else null)
 
-        // An update edges the card in blue and says what it is from and to, plus what changed.
+        // An update edges the card in blue, also while it installs, and says what it is from
+        // and to, plus what changed.
         holder.itemView.setBackgroundResource(
-            if (status == AppStatus.UPDATE_AVAILABLE) R.drawable.bg_card_update else R.drawable.bg_card
+            if (row.hasUpdate) R.drawable.bg_card_update else R.drawable.bg_card
         )
         when (status) {
             AppStatus.UPDATE_AVAILABLE -> setStatus(holder.status,
                 context.getString(R.string.status_update, row.installedVersion, row.manifest?.version), R.color.update, false)
             AppStatus.UP_TO_DATE -> setStatus(holder.status,
                 context.getString(R.string.status_installed, row.installedVersion), R.color.installed, true)
-            AppStatus.DOWNLOADING -> setStatus(holder.status,
-                context.getString(R.string.status_downloading, row.manifest?.version ?: ""), R.color.text_muted, false)
+            AppStatus.IN_PROGRESS -> setStatus(holder.status, progressLine(row, context), R.color.text_muted, false)
             AppStatus.UNKNOWN -> setStatus(holder.status, context.getString(R.string.status_no_build), R.color.text_faint, false)
             AppStatus.NOT_INSTALLED -> setStatus(holder.status, "", R.color.text_muted, false)
         }
@@ -96,6 +97,19 @@ class AppAdapter(
     }
 
     companion object {
+        /** The status line while an install runs: "Downloading v0.1.1 · 42%", "Installing v0.1.1…". */
+        fun progressLine(row: AppRowState, context: android.content.Context): String {
+            val version = row.manifest?.version ?: ""
+            return when (val install = row.install) {
+                is InstallState.Downloading -> install.percent
+                    ?.let { context.getString(R.string.status_downloading_percent, version, it) }
+                    ?: context.getString(R.string.status_downloading, version)
+                InstallState.Installing -> context.getString(R.string.status_installing, version)
+                is InstallState.NeedsConfirmation -> context.getString(R.string.status_confirm)
+                else -> context.getString(R.string.status_queued)
+            }
+        }
+
         /** "v1.0.0 · 221 KB", or just the size or version if one is missing. */
         fun metaLine(row: AppRowState, context: android.content.Context): String {
             val manifest = row.manifest ?: return ""

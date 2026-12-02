@@ -19,18 +19,26 @@
         <item quantity="other">%d updates available</item>
     </plurals>
     <string name="update_all">Update all</string>
-    <string name="update_all_progress">%1$d of %2$d…</string>
+    <string name="update_all_progress">Installed %1$d of %2$d</string>
 
     <string name="action_get">Get</string>
     <string name="action_update">Update</string>
     <string name="action_open">Open</string>
     <string name="action_soon">Soon</string>
     <string name="action_downloading">Downloading</string>
+    <string name="action_waiting">Waiting</string>
+    <string name="action_installing">Installing</string>
+    <string name="action_confirm">Confirm</string>
+    <string name="action_percent">%1$d%%</string>
 
     <!-- Card status, on the right of the category tag. -->
     <string name="status_installed">Installed · v%1$s</string>
     <string name="status_update">v%1$s → v%2$s</string>
+    <string name="status_queued">Waiting to download…</string>
     <string name="status_downloading">Downloading v%1$s…</string>
+    <string name="status_downloading_percent">Downloading v%1$s · %2$d%%</string>
+    <string name="status_installing">Installing v%1$s…</string>
+    <string name="status_confirm">Waiting for you to confirm</string>
     <string name="status_no_build">No build yet</string>
 
     <string name="meta_version_size">v%1$s · %2$s</string>
@@ -46,5 +54,6 @@
     <string name="open_settings">Open settings</string>
     <string name="cancel">Cancel</string>
     <string name="no_build_yet">No build available for %1$s yet</string>
-    <string name="installer_failed">%1$s: couldn\'t open the installer</string>
+    <string name="install_failed">%1$s: %2$s</string>
+    <string name="installer_missing">This phone has no app installer to finish the install</string>
 </resources>
