@@ -81,7 +81,7 @@ class UpdatesBannerAdapter(private val onUpdateAll: () -> Unit) :
     RecyclerView.Adapter<UpdatesBannerAdapter.ViewHolder>() {
 
     private var updates: List<AppRowState> = emptyList()
-    /** Set while Update all runs: "2 of 3…", and the button cannot be pressed again. */
+    /** Set while installs run: "Installed 1 of 3", and the button cannot be pressed again. */
     private var progress: String? = null
 
     class ViewHolder(view: View) : RecyclerView.ViewHolder(view) {
@@ -155,7 +155,7 @@ class FeaturedAdapter(
         val context = holder.itemView.context
         holder.name.text = row.app.name
         holder.tagline.text = row.app.tagline
-        ActionButtons.style(holder.action, row.displayStatus())
+        ActionButtons.style(holder.action, row.displayStatus(), row.install)
         holder.action.setOnClickListener { onAction(row) }
         val manifest = row.manifest
         holder.meta.text = if (manifest == null) "" else context.getString(

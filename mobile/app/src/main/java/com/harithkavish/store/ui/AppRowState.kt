@@ -3,18 +3,21 @@ package com.harithkavish.store.ui
 import com.harithkavish.store.catalog.BuildManifest
 import com.harithkavish.store.catalog.CatalogApp
 import com.harithkavish.store.catalog.SemVer
+import com.harithkavish.store.update.InstallRequest
+import com.harithkavish.store.update.InstallState
 
-enum class AppStatus { NOT_INSTALLED, UPDATE_AVAILABLE, UP_TO_DATE, UNKNOWN, DOWNLOADING }
+enum class AppStatus { NOT_INSTALLED, UPDATE_AVAILABLE, UP_TO_DATE, UNKNOWN, IN_PROGRESS }
 
 data class AppRowState(
     val app: CatalogApp,
     val manifest: BuildManifest?,
     val installedVersion: String?,
-    val downloading: Boolean = false
+    /** The install under way for this app: queued, downloading, installing or waiting on the user. */
+    val install: InstallState? = null
 ) {
     val status: AppStatus
         get() = when {
-            downloading -> AppStatus.DOWNLOADING
+            install != null -> AppStatus.IN_PROGRESS
             app.androidBuild?.packageName == null -> AppStatus.UNKNOWN
             manifest == null -> AppStatus.UNKNOWN
             installedVersion == null -> AppStatus.NOT_INSTALLED
@@ -22,5 +25,19 @@ data class AppRowState(
             else -> AppStatus.UP_TO_DATE
         }
 
-    val hasUpdate: Boolean get() = status == AppStatus.UPDATE_AVAILABLE
+    /**
+     * A newer build than the installed one exists, including while it is being installed,
+     * so an updating app keeps its place at the top of the list and in the banner.
+     */
+    val hasUpdate: Boolean
+        get() = app.androidBuild?.packageName != null && manifest != null && installedVersion != null &&
+            SemVer.isNewer(manifest.version, installedVersion)
+
+    /** What to download and install for this app, or null when the catalogue has no usable build. */
+    fun installRequest(): InstallRequest? {
+        val packageName = app.androidBuild?.packageName ?: return null
+        val manifest = manifest ?: return null
+        val apkUrl = manifest.apkUrl?.takeIf { it.isNotBlank() } ?: return null
+        return InstallRequest(app.slug, app.name, packageName, manifest.version, apkUrl, manifest.sizeBytes)
+    }
 }
