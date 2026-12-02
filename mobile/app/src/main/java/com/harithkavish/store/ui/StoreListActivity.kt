@@ -1,22 +1,26 @@
 package com.harithkavish.store.ui
 
+import android.content.ActivityNotFoundException
+import android.content.Intent
 import android.os.Bundle
 import android.view.View
 import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
+import androidx.lifecycle.Lifecycle
 import androidx.recyclerview.widget.ConcatAdapter
 import androidx.recyclerview.widget.LinearLayoutManager
 import com.harithkavish.store.R
 import com.harithkavish.store.catalog.BuildManifest
 import com.harithkavish.store.catalog.CatalogApp
 import com.harithkavish.store.catalog.CatalogRepository
-import com.harithkavish.store.catalog.SemVer
 import com.harithkavish.store.databinding.ActivityStoreListBinding
 import com.harithkavish.store.installed.InstalledAppsResolver
-import com.harithkavish.store.update.UpdateAllCoordinator
-import com.harithkavish.store.update.UpdateEvents
-import com.harithkavish.store.update.UpdateManager
+import com.harithkavish.store.update.ApkInstaller
+import com.harithkavish.store.update.InstallOutcome
+import com.harithkavish.store.update.InstallState
+import com.harithkavish.store.update.Installs
+import com.harithkavish.store.update.SessionResult
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -31,8 +35,7 @@ class StoreListActivity : AppCompatActivity() {
 
     private val catalogRepository = CatalogRepository()
     private lateinit var installedApps: InstalledAppsResolver
-    private lateinit var updateManager: UpdateManager
-    private lateinit var updateAllCoordinator: UpdateAllCoordinator
+    private lateinit var apkInstaller: ApkInstaller
 
     private lateinit var header: HeaderAdapter
     private lateinit var banner: UpdatesBannerAdapter
@@ -42,10 +45,17 @@ class StoreListActivity : AppCompatActivity() {
 
     /** Every app, in catalogue order, before the search and the filter. */
     private var rows: List<AppRowState> = emptyList()
+    /** Installs under way, by slug; merged into the rows when they are drawn. */
+    private var installStates: Map<String, InstallState> = emptyMap()
     private var query: String = ""
     private var filter: Filter = Filter.ALL
-    /** "2 of 3…" while Update all runs. */
+    /** "Installed 1 of 3" while a group of installs runs. */
     private var updateAllProgress: String? = null
+    /**
+     * A confirmation dialog was just opened. The next one waits until the user is back on
+     * this screen, so dialogs never stack.
+     */
+    private var confirmationOpen = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -53,7 +63,7 @@ class StoreListActivity : AppCompatActivity() {
         setContentView(binding.root)
 
         installedApps = InstalledAppsResolver(packageManager)
-        updateManager = UpdateManager(applicationContext)
+        apkInstaller = ApkInstaller(this)
 
         val icons = IconLoader(scope)
         header = HeaderAdapter(
@@ -72,32 +82,28 @@ class StoreListActivity : AppCompatActivity() {
         binding.swipeRefresh.setProgressBackgroundColorSchemeColor(getColor(R.color.surface_raised))
         binding.swipeRefresh.setOnRefreshListener { loadCatalog() }
 
-        updateAllCoordinator = UpdateAllCoordinator(
-            startDownload = { requestUpdate(it) },
-            onProgress = { completed, total ->
-                updateAllProgress = getString(R.string.update_all_progress, completed + 1, total)
-                render()
-            },
-            onFinished = {
-                updateAllProgress = null
-                refreshInstalledStatuses()
-            }
-        )
-
         scope.launch {
-            UpdateEvents.events.collect { event ->
-                rows = rows.map { row ->
-                    if (row.app.slug == event.update.slug) row.copy(downloading = false) else row
-                }
-                if (!event.installerLaunched) {
-                    Toast.makeText(
-                        this@StoreListActivity,
-                        getString(R.string.installer_failed, event.update.displayName),
-                        Toast.LENGTH_LONG
-                    ).show()
-                }
+            Installs.states.collect { states ->
+                val finished = installStates.keys - states.keys
+                installStates = states
+                // An install just ended: re-read installed versions now, so the row goes
+                // straight to Open instead of flashing Update first.
+                if (finished.isNotEmpty()) refreshInstalledStatuses() else render()
+            }
+        }
+        scope.launch {
+            Installs.batch.collect { batch ->
+                updateAllProgress = batch?.let { getString(R.string.update_all_progress, it.done, it.total) }
                 render()
-                updateAllCoordinator.onStepHandled(event.update.slug)
+            }
+        }
+        scope.launch {
+            Installs.outcomes.collect { onInstallOutcome(it) }
+        }
+        scope.launch {
+            // Android asked for a confirmation while this screen is in front: show it now.
+            Installs.confirmations.collect {
+                if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) showNextConfirmation()
             }
         }
 
@@ -106,40 +112,12 @@ class StoreListActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
-        // Installed versions can change any time the user leaves and returns
-        // (they may have just finished an install), so re-check on every resume.
+        // Installed versions can change any time the user leaves and returns, so re-check
+        // on every resume.
         if (rows.isNotEmpty()) refreshInstalledStatuses()
-        retryPendingInstalls()
-    }
-
-    /**
-     * Re-attempts any download DownloadCompleteReceiver couldn't hand to the
-     * installer for certain (it can't tell, from a background receiver, whether
-     * Android silently dropped that startActivity -- see UpdateManager.launchInstaller).
-     * onResume always has a visible window, so the same call here isn't subject to
-     * that restriction and reliably prompts the user.
-     */
-    private fun retryPendingInstalls() {
-        for (downloadId in updateManager.allPendingDownloadIds()) {
-            val pending = updateManager.pendingUpdate(downloadId) ?: continue
-            val packageName = rows.firstOrNull { it.app.slug == pending.slug }?.app?.androidBuild?.packageName
-            val installedVersion = packageName?.let { installedApps.installedVersion(it) }
-            when {
-                installedVersion != null && !SemVer.isNewer(pending.version, installedVersion) -> {
-                    // Already installed (or a newer build already is) -- nothing left
-                    // to do, and no reason to keep the APK around any longer.
-                    updateManager.clearPending(downloadId)
-                    updateManager.deleteDownloadedFile(pending)
-                }
-                updateManager.isTerminallyFailed(downloadId) -> {
-                    // The download itself failed, or its record is gone -- retrying
-                    // gets nothing back but a permanently stuck entry.
-                    updateManager.clearPending(downloadId)
-                    updateManager.deleteDownloadedFile(pending)
-                }
-                else -> updateManager.launchInstaller(downloadId)
-            }
-        }
+        // One confirmation at a time: the next one shows when the user is back from the last.
+        confirmationOpen = false
+        showNextConfirmation()
     }
 
     override fun onDestroy() {
@@ -185,16 +163,17 @@ class StoreListActivity : AppCompatActivity() {
         app.androidBuild?.packageName?.let { installedApps.installedVersion(it) }
 
     private fun render() {
-        val updates = rows.filter { it.hasUpdate }
+        val all = rows.map { row -> installStates[row.app.slug]?.let { row.copy(install = it) } ?: row }
+        val updates = all.filter { it.hasUpdate }
         header.setState(filter, updates.size)
         banner.submit(if (filter == Filter.INSTALLED) emptyList() else updates, updateAllProgress)
 
         val browsing = filter == Filter.ALL && query.isBlank()
         // The website's featured app: the catalogue's first featured entry.
-        featured.submit(if (browsing) rows.firstOrNull { it.app.featured } else null)
+        featured.submit(if (browsing) all.firstOrNull { it.app.featured } else null)
 
         // Updates first, so the apps that need you are at the top; otherwise catalogue order.
-        val visible = rows
+        val visible = all
             .filter { matchesFilter(it) && matchesQuery(it.app) }
             .sortedByDescending { it.hasUpdate }
         apps.submitList(visible)
@@ -230,18 +209,19 @@ class StoreListActivity : AppCompatActivity() {
     }
 
     private fun startUpdateAll() {
-        val candidates = rows.filter { it.hasUpdate }
-        if (candidates.isEmpty() || updateAllCoordinator.isRunning) return
-        updateAllProgress = getString(R.string.update_all_progress, 1, candidates.size)
-        render()
-        updateAllCoordinator.start(candidates)
+        val candidates = rows.filter { it.hasUpdate && installStates[it.app.slug] == null }
+        if (candidates.isNotEmpty()) install(candidates)
     }
 
     private fun onRowAction(row: AppRowState) {
         when (row.displayStatus()) {
-            AppStatus.NOT_INSTALLED, AppStatus.UPDATE_AVAILABLE -> requestUpdate(row)
+            AppStatus.NOT_INSTALLED, AppStatus.UPDATE_AVAILABLE -> install(listOf(row))
             AppStatus.UP_TO_DATE, AppStatus.UNKNOWN -> openIfInstalled(row)
-            AppStatus.DOWNLOADING -> Unit
+            // Brings Android's dialog back if it was dismissed without an answer.
+            AppStatus.IN_PROGRESS -> (row.install as? InstallState.NeedsConfirmation)?.let {
+                Installs.dropConfirmation(it.sessionId)
+                launchConfirmation(it.intent)
+            }
         }
     }
 
@@ -251,35 +231,54 @@ class StoreListActivity : AppCompatActivity() {
         if (intent != null) {
             startActivity(intent)
         } else if (row.manifest != null) {
-            requestUpdate(row)
+            install(listOf(row))
         }
     }
 
-    private fun requestUpdate(row: AppRowState) {
-        val manifest = row.manifest
-        val apkUrl = manifest?.apkUrl
-        if (manifest == null || apkUrl.isNullOrBlank()) {
-            Toast.makeText(this, getString(R.string.no_build_yet, row.app.name), Toast.LENGTH_SHORT).show()
-            updateAllCoordinator.onStepHandled(row.app.slug)
+    /** Downloads and installs [targets] in parallel (see [Installs]). */
+    private fun install(targets: List<AppRowState>) {
+        val requests = targets.mapNotNull { it.installRequest() }
+        if (requests.isEmpty()) {
+            targets.firstOrNull()?.let {
+                Toast.makeText(this, getString(R.string.no_build_yet, it.app.name), Toast.LENGTH_SHORT).show()
+            }
             return
         }
-
-        if (!updateManager.canRequestInstallPackages()) {
+        if (!apkInstaller.canRequestInstallPackages()) {
             AlertDialog.Builder(this)
                 .setTitle(R.string.install_permission_title)
                 .setMessage(R.string.install_permission_message)
-                .setNegativeButton(R.string.cancel) { _, _ -> updateAllCoordinator.onStepHandled(row.app.slug) }
+                .setNegativeButton(R.string.cancel, null)
                 .setPositiveButton(R.string.open_settings) { _, _ ->
-                    startActivity(updateManager.installPermissionSettingsIntent())
-                    updateAllCoordinator.onStepHandled(row.app.slug)
+                    startActivity(apkInstaller.installPermissionSettingsIntent())
                 }
-                .setOnCancelListener { updateAllCoordinator.onStepHandled(row.app.slug) }
                 .show()
             return
         }
+        Installs.start(this, requests)
+    }
 
-        rows = rows.map { if (it.app.slug == row.app.slug) it.copy(downloading = true) else it }
-        render()
-        updateManager.enqueueDownload(row.app.slug, row.app.name, manifest.version, apkUrl)
+    private fun onInstallOutcome(outcome: InstallOutcome) {
+        refreshInstalledStatuses()
+        val result = outcome.result
+        if (result is SessionResult.Failed) {
+            val name = rows.firstOrNull { it.app.slug == outcome.slug }?.app?.name ?: outcome.name
+            Toast.makeText(this, getString(R.string.install_failed, name, result.reason), Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun showNextConfirmation() {
+        if (confirmationOpen) return
+        Installs.takeNextConfirmation()?.let { launchConfirmation(it.intent) }
+    }
+
+    private fun launchConfirmation(intent: Intent) {
+        confirmationOpen = try {
+            startActivity(intent)
+            true
+        } catch (_: ActivityNotFoundException) {
+            Toast.makeText(this, R.string.installer_missing, Toast.LENGTH_LONG).show()
+            false
+        }
     }
 }
