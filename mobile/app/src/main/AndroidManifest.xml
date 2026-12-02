@@ -4,10 +4,12 @@
 
     <uses-permission android:name="android.permission.INTERNET" />
 
-    <!-- Needed to launch the system installer for an install/update. Android
-         still requires the user to grant "Install unknown apps" to Store once
-         per source, the same as any sideloaded installer. -->
+    <!-- Installs through PackageInstaller sessions. Android still requires the user to grant
+         "Install unknown apps" to Store once, the same as any installer outside Google Play. -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- Android 12+: an update to an app Store installed (or to Store itself) goes through
+         without a confirmation dialog, as with Google Play. -->
+    <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
 
     <!--
       Store's entire purpose is to know what's actually installed against what
@@ -44,25 +46,10 @@
             </intent-filter>
         </activity>
 
-        <!-- Fires the install intent once a queued APK finishes downloading. -->
+        <!-- PackageInstaller's status for each install session. Reached only through Store's
+             own PendingIntent, so it is not exported. -->
         <receiver
-            android:name=".update.DownloadCompleteReceiver"
-            android:exported="false">
-            <intent-filter>
-                <action android:name="android.intent.action.DOWNLOAD_COMPLETE" />
-            </intent-filter>
-        </receiver>
-
-        <!-- Hands a downloaded APK to the system installer without granting
-             broad file access. -->
-        <provider
-            android:name="androidx.core.content.FileProvider"
-            android:authorities="${applicationId}.fileprovider"
-            android:exported="false"
-            android:grantUriPermissions="true">
-            <meta-data
-                android:name="android.support.FILE_PROVIDER_PATHS"
-                android:resource="@xml/file_paths" />
-        </provider>
+            android:name=".update.InstallResultReceiver"
+            android:exported="false" />
     </application>
 </manifest>
