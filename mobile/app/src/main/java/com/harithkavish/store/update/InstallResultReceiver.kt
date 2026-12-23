@@ -19,12 +19,17 @@ class InstallResultReceiver : BroadcastReceiver() {
         val slug = intent.getStringExtra(EXTRA_SLUG) ?: return
         val sessionId = intent.getIntExtra(PackageInstaller.EXTRA_SESSION_ID, -1)
         val status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)
+        val beforeDownload = intent.action == ACTION_APPROVAL
         if (status == PackageInstaller.STATUS_PENDING_USER_ACTION) {
             val confirm = confirmationIntent(intent)
             if (confirm != null) {
-                Installs.onNeedsConfirmation(slug, sessionId, confirm)
+                Installs.onNeedsConfirmation(slug, sessionId, confirm, beforeDownload)
                 return
             }
+        }
+        if (beforeDownload) {
+            Installs.onApproval(sessionId, Approval.from(status))
+            return
         }
         Installs.onFinished(slug, sessionId, SessionResult.from(status, intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE)))
     }
@@ -38,6 +43,8 @@ class InstallResultReceiver : BroadcastReceiver() {
         }
 
     companion object {
+        /** The answer to a question asked before the download, not the end of an install. */
+        const val ACTION_APPROVAL = "com.harithkavish.store.action.APPROVAL"
         const val EXTRA_SLUG = "com.harithkavish.store.extra.SLUG"
     }
 }

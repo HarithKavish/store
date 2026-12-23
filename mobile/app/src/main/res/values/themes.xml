@@ -28,22 +28,16 @@
         <item name="android:textColorSecondary">@color/text_muted</item>
     </style>
 
-    <style name="StoreTitle">
-        <item name="android:textSize">32sp</item>
-        <item name="android:textStyle">bold</item>
+    <style name="PageTitle">
+        <item name="android:textSize">40sp</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
         <item name="android:textColor">@color/text</item>
-        <item name="android:letterSpacing">-0.01</item>
-    </style>
-
-    <style name="StoreLead">
-        <item name="android:textSize">15sp</item>
-        <item name="android:textColor">@color/text_muted</item>
-        <item name="android:lineSpacingMultiplier">1.15</item>
+        <item name="android:letterSpacing">-0.02</item>
     </style>
 
     <style name="AppName">
         <item name="android:textSize">17sp</item>
-        <item name="android:textStyle">bold</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
         <item name="android:textColor">@color/text</item>
         <item name="android:maxLines">1</item>
         <item name="android:ellipsize">end</item>
@@ -54,42 +48,5 @@
         <item name="android:textColor">@color/text_muted</item>
         <item name="android:maxLines">1</item>
         <item name="android:ellipsize">end</item>
-    </style>
-
-    <style name="Overline">
-        <item name="android:textSize">11sp</item>
-        <item name="android:textStyle">bold</item>
-        <item name="android:letterSpacing">0.18</item>
-        <item name="android:textAllCaps">true</item>
-        <item name="android:textColor">@color/text_muted</item>
-    </style>
-
-    <!-- A pill button. Its fill and text colour are set per state in ActionButtons.kt. -->
-    <style name="Pill">
-        <item name="android:layout_height">40dp</item>
-        <item name="android:minWidth">84dp</item>
-        <item name="android:gravity">center</item>
-        <item name="android:paddingStart">20dp</item>
-        <item name="android:paddingEnd">20dp</item>
-        <item name="android:textSize">14sp</item>
-        <item name="android:textStyle">bold</item>
-        <item name="android:maxLines">1</item>
-        <item name="android:clickable">true</item>
-        <item name="android:focusable">true</item>
-    </style>
-
-    <style name="Chip">
-        <item name="android:layout_width">wrap_content</item>
-        <item name="android:layout_height">36dp</item>
-        <item name="android:gravity">center</item>
-        <item name="android:paddingStart">16dp</item>
-        <item name="android:paddingEnd">16dp</item>
-        <item name="android:layout_marginEnd">8dp</item>
-        <item name="android:textSize">13sp</item>
-        <item name="android:textStyle">bold</item>
-        <item name="android:clickable">true</item>
-        <item name="android:focusable">true</item>
-        <item name="android:background">@drawable/bg_chip</item>
-        <item name="android:textColor">@color/chip_text</item>
     </style>
 </resources>

@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Launcher: black, with the glyph in the same blue as Music's and Gallery's icons. -->
-    <color name="launcher_background">#000000</color>
-    <color name="launcher_foreground">#8AB4F8</color>
+    <!-- Launcher: the ecosystem's icon blue, lit from the top left, on near-black. -->
+    <color name="launcher_high">#B9D3FF</color>
+    <color name="launcher_low">#4C7FF0</color>
 
     <!--
       Full black, with the store website's dark palette on top
@@ -13,12 +13,13 @@
     <color name="page">#000000</color>
     <color name="surface">#0B0F12</color>
     <color name="surface_raised">#121A1F</color>
+    <color name="surface_high">#212B32</color>
     <color name="hairline">#1CFFFFFF</color>
     <color name="hairline_strong">#33FFFFFF</color>
 
     <color name="text">#EEF2F4</color>
     <color name="text_muted">#A4AFB6</color>
-    <color name="text_faint">#6E7A82</color>
+    <color name="text_faint">#84919A</color>
 
     <!-- The site's primary pill: light fill, dark text. -->
     <color name="accent">#CEDFE6</color>
@@ -28,8 +29,10 @@
     <color name="update">#8AB4F8</color>
     <color name="on_update">#000000</color>
     <color name="update_soft">#1F8AB4F8</color>
+    <!-- A button while its app installs: a dim blue that fills with a stronger one. -->
+    <color name="update_container">#16263F</color>
+    <color name="on_update_container">#D6E4FF</color>
+    <color name="update_progress">#35609F</color>
 
-    <color name="installed">#5CC490</color>
     <color name="ripple">#24FFFFFF</color>
-    <color name="ripple_dark">#26000000</color>
 </resources>
