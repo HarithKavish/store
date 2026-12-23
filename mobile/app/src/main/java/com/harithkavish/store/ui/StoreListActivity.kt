@@ -2,6 +2,7 @@ package com.harithkavish.store.ui
 
 import android.content.ActivityNotFoundException
 import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
 import android.view.View
 import android.widget.Toast
@@ -9,14 +10,18 @@ import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.Lifecycle
 import androidx.recyclerview.widget.ConcatAdapter
+import androidx.recyclerview.widget.DefaultItemAnimator
 import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.RecyclerView
 import com.harithkavish.store.R
+import com.harithkavish.store.catalog.AppLink
 import com.harithkavish.store.catalog.BuildManifest
 import com.harithkavish.store.catalog.CatalogApp
 import com.harithkavish.store.catalog.CatalogRepository
 import com.harithkavish.store.databinding.ActivityStoreListBinding
 import com.harithkavish.store.installed.InstalledAppsResolver
 import com.harithkavish.store.update.ApkInstaller
+import com.harithkavish.store.update.BatchProgress
 import com.harithkavish.store.update.InstallOutcome
 import com.harithkavish.store.update.InstallState
 import com.harithkavish.store.update.Installs
@@ -38,10 +43,10 @@ class StoreListActivity : AppCompatActivity() {
     private lateinit var apkInstaller: ApkInstaller
 
     private lateinit var header: HeaderAdapter
-    private lateinit var banner: UpdatesBannerAdapter
-    private lateinit var featured: FeaturedAdapter
-    private lateinit var section: SectionAdapter
+    private lateinit var updates: UpdatesAdapter
+    private lateinit var loading: LoadingAdapter
     private lateinit var apps: AppAdapter
+    private lateinit var message: MessageAdapter
 
     /** Every app, in catalogue order, before the search and the filter. */
     private var rows: List<AppRowState> = emptyList()
@@ -49,8 +54,13 @@ class StoreListActivity : AppCompatActivity() {
     private var installStates: Map<String, InstallState> = emptyMap()
     private var query: String = ""
     private var filter: Filter = Filter.ALL
-    /** "Installed 1 of 3" while a group of installs runs. */
-    private var updateAllProgress: String? = null
+    private var isLoading = false
+    /** How far a running group of installs has got. */
+    private var batch: BatchProgress? = null
+    /** Apps to install as soon as the user has let Store install apps and is back here. */
+    private var awaitingPermission: List<String> = emptyList()
+    /** Up-front dialogs the user has already brought back once; see [reopenConfirmation]. */
+    private val reopened = mutableSetOf<Int>()
     /**
      * A confirmation dialog was just opened. The next one waits until the user is back on
      * this screen, so dialogs never stack.
@@ -70,13 +80,34 @@ class StoreListActivity : AppCompatActivity() {
             onQuery = { query = it; render() },
             onFilter = { filter = it; render() }
         )
-        banner = UpdatesBannerAdapter { startUpdateAll() }
-        featured = FeaturedAdapter(icons) { onRowAction(it) }
-        section = SectionAdapter()
-        apps = AppAdapter(icons) { onRowAction(it) }
+        updates = UpdatesAdapter { startUpdateAll() }
+        loading = LoadingAdapter()
+        apps = AppAdapter(icons, packageName, ::onRowAction, ::openLink)
+        message = MessageAdapter()
+        savedInstanceState?.getStringArrayList(STATE_EXPANDED)?.let { apps.expanded += it }
+        awaitingPermission = savedInstanceState?.getStringArrayList(STATE_AWAITING).orEmpty()
         binding.appList.layoutManager = LinearLayoutManager(this)
-        binding.appList.adapter = ConcatAdapter(header, banner, featured, section, apps)
-        binding.appList.itemAnimator?.changeDuration = 120
+        binding.appList.adapter = ConcatAdapter(header, updates, loading, apps, message)
+        (binding.appList.itemAnimator as DefaultItemAnimator).apply {
+            // Cards change in place. The default cross-fades the old card into the new one on
+            // every change, which made it blink with each percent of a download.
+            supportsChangeAnimations = false
+            addDuration = Motion.QUICK
+            removeDuration = 140
+            moveDuration = Motion.STANDARD
+        }
+        // The title sinks back as the page scrolls over it.
+        binding.appList.addOnScrollListener(object : RecyclerView.OnScrollListener() {
+            override fun onScrolled(list: RecyclerView, dx: Int, dy: Int) {
+                val title = header.title ?: return
+                val gone = (-((title.parent as View).top) / (72 * resources.displayMetrics.density)).coerceIn(0f, 1f)
+                title.alpha = 1f - gone
+                title.pivotX = 0f
+                title.pivotY = title.height.toFloat()
+                title.scaleX = 1f - 0.12f * gone
+                title.scaleY = 1f - 0.12f * gone
+            }
+        })
 
         binding.swipeRefresh.setColorSchemeColors(getColor(R.color.update))
         binding.swipeRefresh.setProgressBackgroundColorSchemeColor(getColor(R.color.surface_raised))
@@ -92,8 +123,8 @@ class StoreListActivity : AppCompatActivity() {
             }
         }
         scope.launch {
-            Installs.batch.collect { batch ->
-                updateAllProgress = batch?.let { getString(R.string.update_all_progress, it.done, it.total) }
+            Installs.batch.collect {
+                batch = it
                 render()
             }
         }
@@ -118,6 +149,14 @@ class StoreListActivity : AppCompatActivity() {
         // One confirmation at a time: the next one shows when the user is back from the last.
         confirmationOpen = false
         showNextConfirmation()
+        resumeAwaiting()
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putStringArrayList(STATE_EXPANDED, ArrayList(apps.expanded))
+        // Android may end Store's process while the user is changing its permission.
+        outState.putStringArrayList(STATE_AWAITING, ArrayList(awaitingPermission))
     }
 
     override fun onDestroy() {
@@ -126,12 +165,19 @@ class StoreListActivity : AppCompatActivity() {
     }
 
     private fun loadCatalog() {
-        binding.swipeRefresh.isRefreshing = true
+        isLoading = true
+        // The first load shows grey cards instead of the spinner.
+        binding.swipeRefresh.isRefreshing = rows.isNotEmpty()
+        render()
         scope.launch {
             val catalog = runCatching { catalogRepository.fetchCatalog() }.getOrNull()
             if (catalog == null) {
+                isLoading = false
                 binding.swipeRefresh.isRefreshing = false
-                Toast.makeText(this@StoreListActivity, R.string.catalog_load_failed, Toast.LENGTH_LONG).show()
+                render()
+                if (rows.isNotEmpty()) {
+                    Toast.makeText(this@StoreListActivity, R.string.catalog_load_failed, Toast.LENGTH_LONG).show()
+                }
                 return@launch
             }
 
@@ -146,8 +192,10 @@ class StoreListActivity : AppCompatActivity() {
                 .filter { it.androidBuild != null }
                 .map { app -> buildRow(app, manifestDeferred[app]?.await()) }
 
+            isLoading = false
             binding.swipeRefresh.isRefreshing = false
             render()
+            resumeAwaiting()
         }
     }
 
@@ -164,31 +212,19 @@ class StoreListActivity : AppCompatActivity() {
 
     private fun render() {
         val all = rows.map { row -> installStates[row.app.slug]?.let { row.copy(install = it) } ?: row }
-        val updates = all.filter { it.hasUpdate }
-        header.setState(filter, updates.size)
-        banner.submit(if (filter == Filter.INSTALLED) emptyList() else updates, updateAllProgress)
-
-        val browsing = filter == Filter.ALL && query.isBlank()
-        // The website's featured app: the catalogue's first featured entry.
-        featured.submit(if (browsing) all.firstOrNull { it.app.featured } else null)
+        header.setState(filter, all.count { it.hasUpdate })
+        updates.submit(if (query.isBlank()) UpdatesSummary.of(all, batch?.done ?: 0, batch?.total ?: 0) else null)
 
         // Updates first, so the apps that need you are at the top; otherwise catalogue order.
         val visible = all
             .filter { matchesFilter(it) && matchesQuery(it.app) }
             .sortedByDescending { it.hasUpdate }
         apps.submitList(visible)
-        section.submit(
-            if (visible.isEmpty()) null else when (filter) {
-                Filter.ALL -> R.string.section_all
-                Filter.UPDATES -> R.string.section_updates
-                Filter.INSTALLED -> R.string.section_installed
-            }
-        )
-
-        val empty = rows.isNotEmpty() && visible.isEmpty()
-        binding.emptyView.visibility = if (empty) View.VISIBLE else View.GONE
-        binding.emptyView.setText(
+        loading.show(isLoading && rows.isEmpty())
+        message.submit(
             when {
+                visible.isNotEmpty() || (isLoading && rows.isEmpty()) -> null
+                rows.isEmpty() -> R.string.catalog_load_failed
                 query.isNotBlank() -> R.string.empty_search
                 filter == Filter.UPDATES -> R.string.empty_updates
                 else -> R.string.empty_installed
@@ -218,10 +254,23 @@ class StoreListActivity : AppCompatActivity() {
             AppStatus.NOT_INSTALLED, AppStatus.UPDATE_AVAILABLE -> install(listOf(row))
             AppStatus.UP_TO_DATE, AppStatus.UNKNOWN -> openIfInstalled(row)
             // Brings Android's dialog back if it was dismissed without an answer.
-            AppStatus.IN_PROGRESS -> (row.install as? InstallState.NeedsConfirmation)?.let {
-                Installs.dropConfirmation(it.sessionId)
-                launchConfirmation(it.intent)
-            }
+            AppStatus.IN_PROGRESS -> (row.install as? InstallState.NeedsConfirmation)?.let(::reopenConfirmation)
+        }
+    }
+
+    private fun reopenConfirmation(waiting: InstallState.NeedsConfirmation) {
+        Installs.dropConfirmation(waiting.sessionId)
+        // Asked a second time and still no answer: this phone's installer does not handle
+        // up-front questions, so download now and let it ask at the end.
+        if (waiting.beforeDownload && !reopened.add(waiting.sessionId)) Installs.skipApproval(waiting.sessionId)
+        else launchConfirmation(waiting.sessionId, waiting.intent, waiting.beforeDownload)
+    }
+
+    private fun openLink(link: AppLink) {
+        try {
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(link.href)))
+        } catch (_: ActivityNotFoundException) {
+            Toast.makeText(this, R.string.link_failed, Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -250,12 +299,21 @@ class StoreListActivity : AppCompatActivity() {
                 .setMessage(R.string.install_permission_message)
                 .setNegativeButton(R.string.cancel, null)
                 .setPositiveButton(R.string.open_settings) { _, _ ->
+                    awaitingPermission = requests.map { it.slug }
                     startActivity(apkInstaller.installPermissionSettingsIntent())
                 }
                 .show()
             return
         }
         Installs.start(this, requests)
+    }
+
+    /** Back from the permission screen: go on with what was asked for, without another tap. */
+    private fun resumeAwaiting() {
+        if (awaitingPermission.isEmpty() || rows.isEmpty()) return
+        val targets = rows.filter { it.app.slug in awaitingPermission }
+        awaitingPermission = emptyList()
+        if (apkInstaller.canRequestInstallPackages()) install(targets)
     }
 
     private fun onInstallOutcome(outcome: InstallOutcome) {
@@ -269,16 +327,22 @@ class StoreListActivity : AppCompatActivity() {
 
     private fun showNextConfirmation() {
         if (confirmationOpen) return
-        Installs.takeNextConfirmation()?.let { launchConfirmation(it.intent) }
+        Installs.takeNextConfirmation()?.let { launchConfirmation(it.sessionId, it.intent, it.beforeDownload) }
     }
 
-    private fun launchConfirmation(intent: Intent) {
+    private fun launchConfirmation(sessionId: Int, intent: Intent, beforeDownload: Boolean) {
         confirmationOpen = try {
             startActivity(intent)
             true
         } catch (_: ActivityNotFoundException) {
-            Toast.makeText(this, R.string.installer_missing, Toast.LENGTH_LONG).show()
+            if (beforeDownload) Installs.skipApproval(sessionId)
+            else Toast.makeText(this, R.string.installer_missing, Toast.LENGTH_LONG).show()
             false
         }
+    }
+
+    private companion object {
+        const val STATE_EXPANDED = "expanded"
+        const val STATE_AWAITING = "awaitingPermission"
     }
 }
