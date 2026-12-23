@@ -5,6 +5,7 @@ import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -28,6 +29,39 @@ class InstallPlanTest {
     fun `one install per package, in catalogue order`() {
         val ordered = InstallPlan.order(listOf(request("a"), request("b"), request("a")), "com.harithkavish.store")
         assertEquals(listOf("a", "b"), ordered.map { it.slug })
+    }
+
+    @Test
+    fun `asks before the download only on Android 14 and up, and only when Android would ask`() {
+        assertTrue(InstallPlan.asksUpFront(sdk = 34, installsSilently = false))
+        assertFalse(InstallPlan.asksUpFront(sdk = 33, installsSilently = false))
+        assertFalse(InstallPlan.asksUpFront(sdk = 36, installsSilently = true))
+    }
+
+    @Test
+    fun `an update is silent only for a recent enough app that Store installed`() {
+        assertTrue(InstallPlan.installsSilently(sdk = 36, installedByStore = true, targetSdk = 34))
+        assertFalse(InstallPlan.installsSilently(sdk = 37, installedByStore = true, targetSdk = 34))
+        assertFalse(InstallPlan.installsSilently(sdk = 36, installedByStore = false, targetSdk = 36))
+        assertFalse(InstallPlan.installsSilently(sdk = 30, installedByStore = true, targetSdk = 34))
+    }
+
+    @Test
+    fun `a phone that cannot ask up front falls back, a no stays a no`() {
+        assertEquals(Approval.GRANTED, Approval.from(PackageInstaller.STATUS_SUCCESS))
+        assertEquals(Approval.DECLINED, Approval.from(PackageInstaller.STATUS_FAILURE_ABORTED))
+        assertEquals(Approval.UNAVAILABLE, Approval.from(PackageInstaller.STATUS_FAILURE_BLOCKED))
+    }
+
+    @Test
+    fun `only a name mismatch starts an approved install over`() {
+        val mismatch = SessionResult.from(
+            PackageInstaller.STATUS_FAILURE,
+            "INSTALL_FAILED_INTERNAL_ERROR: PreapprovalDetails { ... } inconsistent with app label"
+        )
+        assertTrue(InstallPlan.isApprovalMismatch(mismatch))
+        assertFalse(InstallPlan.isApprovalMismatch(SessionResult.from(PackageInstaller.STATUS_FAILURE_STORAGE, null)))
+        assertFalse(InstallPlan.isApprovalMismatch(SessionResult.Cancelled))
     }
 
     @Test

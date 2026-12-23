@@ -1,15 +1,57 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A shelf of apps, with one arriving. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- A simple storefront/bag glyph: a rounded body plus a handle arc. -->
     <path
-        android:fillColor="@color/launcher_foreground"
-        android:pathData="M34,46 h40 a8,8 0 0 1 8,8 v28 a8,8 0 0 1 -8,8 h-40 a8,8 0 0 1 -8,-8 v-28 a8,8 0 0 1 8,-8 z" />
+        android:fillAlpha="1"
+        android:pathData="M36.5,29 h8 a7.5,7.5 0 0 1 7.5,7.5 v8 a7.5,7.5 0 0 1 -7.5,7.5 h-8 a7.5,7.5 0 0 1 -7.5,-7.5 v-8 a7.5,7.5 0 0 1 7.5,-7.5 z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:endColor="@color/launcher_low"
+                android:endX="82"
+                android:endY="84"
+                android:startColor="@color/launcher_high"
+                android:startX="28"
+                android:startY="26"
+                android:type="linear" />
+        </aapt:attr>
+    </path>
     <path
-        android:strokeColor="@color/launcher_foreground"
-        android:strokeWidth="7"
-        android:fillColor="#00000000"
-        android:pathData="M42,46 v-6 a12,12 0 0 1 24,0 v6" />
+        android:fillAlpha="0.55"
+        android:pathData="M56.0,40.5 a11.5,11.5 0 1 1 23,0 a11.5,11.5 0 1 1 -23,0 z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:endColor="@color/launcher_low"
+                android:endX="82"
+                android:endY="84"
+                android:startColor="@color/launcher_high"
+                android:startX="28"
+                android:startY="26"
+                android:type="linear" />
+        </aapt:attr>
+    </path>
+    <path
+        android:fillAlpha="0.55"
+        android:pathData="M29.0,67.5 a11.5,11.5 0 1 1 23,0 a11.5,11.5 0 1 1 -23,0 z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:endColor="@color/launcher_low"
+                android:endX="82"
+                android:endY="84"
+                android:startColor="@color/launcher_high"
+                android:startX="28"
+                android:startY="26"
+                android:type="linear" />
+        </aapt:attr>
+    </path>
+    <path
+        android:pathData="M67.5,57.5 v19 M59,68.5 l8.5,8.5 l8.5,-8.5"
+        android:strokeWidth="6"
+        android:strokeColor="@color/launcher_high"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
 </vector>

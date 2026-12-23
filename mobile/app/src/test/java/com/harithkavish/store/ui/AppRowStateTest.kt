@@ -13,7 +13,7 @@ import org.junit.Test
 class AppRowStateTest {
 
     private val app = CatalogApp(
-        slug = "mylife", name = "My Life", tagline = "", category = "Health", iconUrl = null, featured = false,
+        slug = "mylife", name = "My Life", tagline = "", category = "Health", iconUrl = null,
         androidBuild = AndroidBuild("com.harithkavish.mylife", "https://example.com/latest.json", null)
     )
     private val manifest = BuildManifest("0.1.1", "https://example.com/mylife-v0.1.1.apk", 3_516_519, null)

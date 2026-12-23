@@ -41,3 +41,10 @@ data class AppRowState(
         return InstallRequest(app.slug, app.name, packageName, manifest.version, apkUrl, manifest.sizeBytes)
     }
 }
+
+/**
+ * What the button and status line should say. UNKNOWN (no manifest yet) for an app that is
+ * installed still opens it, so it is shown as up to date rather than as "Soon".
+ */
+fun AppRowState.displayStatus(): AppStatus =
+    if (status == AppStatus.UNKNOWN && installedVersion != null) AppStatus.UP_TO_DATE else status
