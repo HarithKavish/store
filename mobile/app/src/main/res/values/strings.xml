@@ -1,59 +1,66 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Store</string>
-    <string name="store_lead">Every app built on the Harith Kavish ecosystem, packaged and ready to install.</string>
     <string name="search_hint">Search apps</string>
+    <string name="search_clear">Clear search</string>
+    <string name="loading">Loading apps</string>
 
-    <string name="filter_all">All apps</string>
+    <string name="filter_all">All</string>
     <string name="filter_updates">Updates</string>
     <string name="filter_updates_count">Updates · %1$d</string>
     <string name="filter_installed">Installed</string>
 
-    <string name="featured_app">Featured app</string>
-    <string name="section_updates">Updates available</string>
-    <string name="section_all">All apps</string>
-    <string name="section_installed">Installed</string>
-
     <plurals name="updates_available">
-        <item quantity="one">%d update available</item>
-        <item quantity="other">%d updates available</item>
+        <item quantity="one">%d update</item>
+        <item quantity="other">%d updates</item>
     </plurals>
+    <string name="installing_apps">Installing</string>
     <string name="update_all">Update all</string>
-    <string name="update_all_progress">Installed %1$d of %2$d</string>
+    <string name="update_all_progress">%1$d of %2$d</string>
 
     <string name="action_get">Get</string>
     <string name="action_update">Update</string>
     <string name="action_open">Open</string>
+    <string name="action_current">Current</string>
     <string name="action_soon">Soon</string>
-    <string name="action_downloading">Downloading</string>
     <string name="action_waiting">Waiting</string>
     <string name="action_installing">Installing</string>
     <string name="action_confirm">Confirm</string>
     <string name="action_percent">%1$d%%</string>
 
-    <!-- Card status, on the right of the category tag. -->
-    <string name="status_installed">Installed · v%1$s</string>
-    <string name="status_update">v%1$s → v%2$s</string>
-    <string name="status_queued">Waiting to download…</string>
-    <string name="status_downloading">Downloading v%1$s…</string>
-    <string name="status_downloading_percent">Downloading v%1$s · %2$d%%</string>
-    <string name="status_installing">Installing v%1$s…</string>
-    <string name="status_confirm">Waiting for you to confirm</string>
+    <!-- The small line under an app's tagline. -->
+    <string name="status_installed">Installed · %1$s</string>
+    <string name="status_available">%1$s · %2$s</string>
+    <string name="status_update">%1$s → %2$s</string>
+    <string name="status_queued">Waiting for its turn</string>
+    <string name="status_bytes">%1$s of %2$s</string>
+    <string name="status_installing">Almost done</string>
+    <string name="status_confirm">Waiting for your OK</string>
     <string name="status_no_build">No build yet</string>
+    <string name="this_app">This app</string>
 
-    <string name="meta_version_size">v%1$s · %2$s</string>
-    <string name="meta_featured">Free · Android · v%1$s · %2$s</string>
-    <string name="whats_new">What\'s new: %1$s</string>
+    <!-- An open card. -->
+    <string name="more_about">Show more about %1$s</string>
+    <string name="less_about">Show less about %1$s</string>
+    <string name="whats_new">New in %1$s</string>
+    <string name="about">About</string>
+    <string name="details">Details</string>
+    <string name="fact_installed">Installed</string>
+    <string name="fact_latest">Latest</string>
+    <string name="fact_size">Download</string>
+    <string name="fact_category">Category</string>
+    <string name="fact_requires">Requires</string>
 
-    <string name="catalog_load_failed">Could not load the catalogue. Pull to refresh.</string>
+    <string name="catalog_load_failed">Couldn\'t load the apps. Pull down to try again.</string>
     <string name="empty_search">No apps match that search.</string>
     <string name="empty_updates">Everything is up to date.</string>
-    <string name="empty_installed">No store apps are installed yet.</string>
-    <string name="install_permission_title">Allow install permission</string>
-    <string name="install_permission_message">Enable \"Install unknown apps\" for Store, then try again.</string>
-    <string name="open_settings">Open settings</string>
+    <string name="empty_installed">No apps installed yet.</string>
+    <string name="install_permission_title">Let Store install apps</string>
+    <string name="install_permission_message">Turn on \"Allow from this source\" on the next screen, then come back. The install starts by itself. Android asks for this only once.</string>
+    <string name="open_settings">Continue</string>
     <string name="cancel">Cancel</string>
     <string name="no_build_yet">No build available for %1$s yet</string>
     <string name="install_failed">%1$s: %2$s</string>
     <string name="installer_missing">This phone has no app installer to finish the install</string>
+    <string name="link_failed">No app on this phone can open that link</string>
 </resources>

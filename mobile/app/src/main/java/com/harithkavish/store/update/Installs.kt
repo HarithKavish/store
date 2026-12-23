@@ -2,6 +2,7 @@ package com.harithkavish.store.update
 
 import android.content.Context
 import android.content.Intent
+import android.os.Build
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -49,6 +50,7 @@ object Installs {
     private val lock = Any()
     private val jobs = mutableMapOf<String, Job>()
     private val results = ConcurrentHashMap<Int, CompletableDeferred<SessionResult>>()
+    private val approvals = ConcurrentHashMap<Int, CompletableDeferred<Approval>>()
 
     private val _states = MutableStateFlow<Map<String, InstallState>>(emptyMap())
     /** slug -> state, for every app with an install under way. */
@@ -99,10 +101,19 @@ object Installs {
         _confirmations.update { queue -> queue.filterNot { it.sessionId == sessionId } }
     }
 
-    internal fun onNeedsConfirmation(slug: String, sessionId: Int, intent: Intent) {
-        setState(slug, InstallState.NeedsConfirmation(sessionId, intent))
+    /** The answer to a question asked before the download. */
+    internal fun onApproval(sessionId: Int, approval: Approval) {
+        // With nobody waiting, Store was restarted meanwhile; it abandons such sessions as it starts.
+        approvals[sessionId]?.complete(approval)
+    }
+
+    /** This phone's installer cannot show the up-front dialog: carry on and ask at the end. */
+    fun skipApproval(sessionId: Int) = onApproval(sessionId, Approval.UNAVAILABLE)
+
+    internal fun onNeedsConfirmation(slug: String, sessionId: Int, intent: Intent, beforeDownload: Boolean) {
+        setState(slug, InstallState.NeedsConfirmation(sessionId, intent, beforeDownload))
         _confirmations.update { queue ->
-            if (queue.any { it.sessionId == sessionId }) queue else queue + PendingConfirmation(slug, sessionId, intent)
+            if (queue.any { it.sessionId == sessionId }) queue else queue + PendingConfirmation(slug, sessionId, intent, beforeDownload)
         }
     }
 
@@ -121,12 +132,47 @@ object Installs {
 
     private suspend fun install(context: Context, request: InstallRequest) {
         val installer = ApkInstaller(context)
+        val upFront = Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE && installer.asksUpFront(request)
+        var result = attempt(installer, request, upFront)
+        // The APK carries another name than the catalogue: start over, asking at the end.
+        if (upFront && InstallPlan.isApprovalMismatch(result)) {
+            setState(request.slug, InstallState.Queued)
+            result = attempt(installer, request, askUpFront = false)
+        }
+        synchronized(lock) {
+            jobs.remove(request.slug)
+            clearState(request.slug)
+            _batch.update { batch ->
+                val next = batch?.copy(done = batch.done + 1)
+                if (next == null || next.done >= next.total) null else next
+            }
+        }
+        _outcomes.tryEmit(InstallOutcome(request.slug, request.name, result))
+    }
+
+    /** One install, from a new session to its final status. */
+    private suspend fun attempt(installer: ApkInstaller, request: InstallRequest, askUpFront: Boolean): SessionResult {
         var sessionId = -1
-        val result = try {
+        return try {
+            sessionId = installer.createSession(request)
+            if (askUpFront) {
+                when (askFirst(installer, sessionId, request)) {
+                    Approval.GRANTED -> setState(request.slug, InstallState.Queued)
+                    Approval.DECLINED -> {
+                        installer.abandon(sessionId)
+                        return SessionResult.Cancelled
+                    }
+                    Approval.UNAVAILABLE -> {
+                        // A session that has asked cannot go back to not having asked.
+                        installer.abandon(sessionId)
+                        setState(request.slug, InstallState.Queued)
+                        return attempt(installer, request, askUpFront = false)
+                    }
+                }
+            }
             val done = CompletableDeferred<SessionResult>()
+            results[sessionId] = done
             downloadSlots.withPermit {
-                sessionId = installer.createSession(request)
-                results[sessionId] = done
                 installer.download(sessionId, request) { bytes, total ->
                     setState(request.slug, InstallState.Downloading(bytes, total))
                 }
@@ -142,15 +188,25 @@ object Installs {
         } finally {
             if (sessionId >= 0) results.remove(sessionId)
         }
-        synchronized(lock) {
-            jobs.remove(request.slug)
-            clearState(request.slug)
-            _batch.update { batch ->
-                val next = batch?.copy(done = batch.done + 1)
-                if (next == null || next.done >= next.total) null else next
-            }
+    }
+
+    /** Asks the user before the download and waits for the answer. Holds no download slot. */
+    private suspend fun askFirst(installer: ApkInstaller, sessionId: Int, request: InstallRequest): Approval {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) return Approval.UNAVAILABLE
+        val answer = CompletableDeferred<Approval>()
+        approvals[sessionId] = answer
+        return try {
+            installer.requestApproval(sessionId, request)
+            // Never answered: treat it as a no rather than download something unasked.
+            withTimeoutOrNull(RESULT_TIMEOUT_MS) { answer.await() } ?: Approval.DECLINED
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            Approval.UNAVAILABLE
+        } finally {
+            approvals.remove(sessionId)
+            dropConfirmation(sessionId)
         }
-        _outcomes.tryEmit(InstallOutcome(request.slug, request.name, result))
     }
 
     private fun setState(slug: String, state: InstallState) {

@@ -6,10 +6,12 @@ import android.content.Intent
 import android.content.IntentSender
 import android.content.pm.PackageInstaller
 import android.content.pm.PackageManager
+import android.icu.util.ULocale
 import android.net.Uri
 import android.os.Build
 import android.os.SystemClock
 import android.provider.Settings
+import androidx.annotation.RequiresApi
 import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
@@ -24,7 +26,10 @@ import java.net.URL
  * - On Android 12+ an update installs with no dialog at all when Store installed the copy
  *   being updated (or is updating itself) and the app targets a recent enough SDK
  *   (USER_ACTION_NOT_REQUIRED plus the UPDATE_PACKAGES_WITHOUT_USER_ACTION permission).
- * - Otherwise Android answers STATUS_PENDING_USER_ACTION with its confirmation dialog;
+ * - Otherwise Android has to ask the user. On Android 14+ Store has it ask first
+ *   ([requestApproval]), so one answer covers the download and the install. Older versions
+ *   can only ask once the download is done.
+ * - Either way Android answers STATUS_PENDING_USER_ACTION with its confirmation dialog;
  *   [InstallResultReceiver] and the screen take it from there.
  */
 class ApkInstaller(context: Context) {
@@ -46,6 +51,45 @@ class ApkInstaller(context: Context) {
             }
         }
         return installer.createSession(params)
+    }
+
+    /** Whether the user should be asked before [request] downloads; see [InstallPlan.asksUpFront]. */
+    fun asksUpFront(request: InstallRequest): Boolean =
+        InstallPlan.asksUpFront(Build.VERSION.SDK_INT, installsSilently(request.packageName))
+
+    private fun installsSilently(packageName: String): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return false
+        val packages = context.packageManager
+        return try {
+            val byStore = packageName == context.packageName ||
+                packages.getInstallSourceInfo(packageName).installingPackageName == context.packageName
+            InstallPlan.installsSilently(
+                Build.VERSION.SDK_INT, byStore, packages.getApplicationInfo(packageName, 0).targetSdkVersion
+            )
+        } catch (_: PackageManager.NameNotFoundException) {
+            false // Not installed: Android always asks.
+        }
+    }
+
+    /**
+     * Has Android show its install dialog now, before anything is downloaded. The answer
+     * comes back through [InstallResultReceiver]. Android later checks that the APK's name is
+     * the one the user saw: the installed copy's name when there is one, else the catalogue's.
+     */
+    @RequiresApi(Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
+    fun requestApproval(sessionId: Int, request: InstallRequest) {
+        val packages = context.packageManager
+        val installedLabel = runCatching {
+            packages.getApplicationLabel(packages.getApplicationInfo(request.packageName, 0))
+        }.getOrNull()
+        val details = PackageInstaller.PreapprovalDetails.Builder()
+            .setPackageName(request.packageName)
+            .setLabel(installedLabel ?: request.name)
+            .setLocale(ULocale.ENGLISH)
+            .build()
+        installer.openSession(sessionId).use {
+            it.requestUserPreapproval(details, statusReceiver(sessionId, request.slug, InstallResultReceiver.ACTION_APPROVAL))
+        }
     }
 
     /**
@@ -106,8 +150,10 @@ class ApkInstaller(context: Context) {
     fun installPermissionSettingsIntent(): Intent =
         Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${context.packageName}"))
 
-    private fun statusReceiver(sessionId: Int, slug: String): IntentSender {
+    private fun statusReceiver(sessionId: Int, slug: String, action: String? = null): IntentSender {
+        // The action also keeps the two PendingIntents of one session apart.
         val intent = Intent(context, InstallResultReceiver::class.java)
+            .setAction(action)
             .putExtra(InstallResultReceiver.EXTRA_SLUG, slug)
         // Mutable: PackageInstaller adds the status extras to it.
         val flags = PendingIntent.FLAG_UPDATE_CURRENT or

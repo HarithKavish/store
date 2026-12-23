@@ -12,15 +12,24 @@ data class CatalogApp(
     val tagline: String,
     val category: String,
     val iconUrl: String?,
-    val featured: Boolean,
+    /** The app's own colour as 0xAARRGGBB, or null when the catalogue gives none. */
+    val accent: Int? = null,
+    val description: String = "",
+    val features: List<AppFeature> = emptyList(),
+    val links: List<AppLink> = emptyList(),
     /** The Android build entry, if this app ships one. Apps without one (iOS-only, etc.) are hidden from Store. */
     val androidBuild: AndroidBuild?
 )
 
+data class AppFeature(val title: String, val detail: String)
+
+data class AppLink(val label: String, val href: String)
+
 data class AndroidBuild(
     val packageName: String?,
     val manifestUrl: String?,
-    val directUrl: String?
+    val directUrl: String?,
+    val requirements: String? = null
 )
 
 /** One app's `latest.json` — see store/apps/<slug>/mobile/android/latest.json. */

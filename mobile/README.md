@@ -24,6 +24,12 @@ app in the ecosystem.
   catalogue entry (`slug: "store"`, `package_name: com.harithkavish.store`)
   goes through the identical path — that's what makes self-update fall out for
   free.
+- The screen is one page with one vertical scroll. Tapping a card opens it in place
+  (`ui/ExpandLayout`) for the description, features and versions from `catalog.json`. No app is
+  singled out: the catalogue's `featured` flag is for the website only.
+- Cards change in place and are never rebound while an install runs (`AppAdapter.bindLive`,
+  `ui/ActionButton`, `ui/AppIconView`). A full rebind made RecyclerView cross-fade the card on
+  every percent, so the button blinked.
 - `update/Installs` runs every install, the way Google Play does:
   - Up to three apps download at once.
   - `update/ApkInstaller` streams each APK straight into a `PackageInstaller` session and
@@ -32,8 +38,14 @@ app in the ecosystem.
   - Store's own update always goes last, because installing it ends the running app.
 
 **What still needs a tap**
-- **A first install:** Android's own confirmation dialog appears, once per app. Store shows
-  the dialogs one at a time as the downloads finish, never stacked.
+- **The first app ever:** Android wants "Allow from this source" turned on for Store, once.
+  The install goes on by itself when the user comes back.
+- **A first install:** Android's own confirmation dialog appears, once per app, one at a time.
+  - On Android 14+ it comes before the download (`Session.requestUserPreapproval`), so one
+    answer covers download and install. Android then requires the APK's label to match the name
+    it showed, which is the catalogue's `name`. When they differ, Store starts that install
+    over and the question comes at the end.
+  - On older versions it comes when the download finishes.
 - **An update, on Android 12+:** no tap when two conditions hold.
   - Store installed the copy being updated, or Store is updating itself.
   - The app targets a recent enough SDK (`USER_ACTION_NOT_REQUIRED` plus the
