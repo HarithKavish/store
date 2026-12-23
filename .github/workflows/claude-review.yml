@@ -141,6 +141,11 @@ jobs:
                 same folder, if there is one; if this is the app's first APK, it is
                 d779828401bcef563d7d4ab24ce8a202e6cb643e6086fcab39c41addbdd97d21,
                 the ecosystem release key every store app is signed with.
+              - one exception, for one file: jarvis-v0.0.12.apk moves Jarvis off
+                Android's public debug key (its versions up to 0.0.11 carry
+                fac61745..., which anyone can sign with). Its signer must be the
+                ecosystem release key above, not the earlier APK's. Harith chose
+                this on 2026-12-23. Every later Jarvis APK follows the rule above.
             Any mismatch, or a debug certificate (CN=Android Debug), is FAIL: a
             wrongly signed build cannot be undone by reverting. When every check
             holds, the key has been verified, so a release APK is PASS, not HOLD.
