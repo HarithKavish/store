@@ -24,9 +24,14 @@ app in the ecosystem.
   catalogue entry (`slug: "store"`, `package_name: com.harithkavish.store`)
   goes through the identical path — that's what makes self-update fall out for
   free.
-- The screen is one page with one vertical scroll. Tapping a card opens it in place
+- The page itself stays still: title, search and filter, then the apps in a rounded panel that
+  scrolls inside (beside them when the phone is sideways). Tapping a card opens it in place
   (`ui/ExpandLayout`) for the description, features and versions from `catalog.json`. No app is
   singled out: the catalogue's `featured` flag is for the website only.
+- `ui/Look` is the look, chosen under Personalisation: Light, Dark or System, and Default or
+  Glassy. The choices and colours are those of My Life and Gallery. Colours are theme attributes
+  (`values/attrs.xml`), valued per look in `values/themes.xml`; `LookTest` checks that every text
+  can be read in every look, over a white and a black wallpaper.
 - Cards change in place and are never rebound while an install runs (`AppAdapter.bindLive`,
   `ui/ActionButton`, `ui/AppIconView`). A full rebind made RecyclerView cross-fade the card on
   every percent, so the button blinked.
@@ -54,6 +59,16 @@ app in the ecosystem.
   A copy that came from somewhere else may ask once; after Store has installed it, its updates
   are silent. The SDK rule moves up each Android release (Android 16 needs targetSdk 34 or
   later, Android 17 needs 35), so apps should keep their targetSdk current.
+- **When Play Protect has not seen a build:** it may ask, whatever Store does. On a phone
+  (2026-12-24) a silent update ended there even after "Install without scanning", and tapping
+  Update again brought Android's own dialog, so the user was asked twice.
+  - Android reports a failed Play Protect check with the same status as the user's no
+    (`STATUS_FAILURE_ABORTED`). Only the message differs, so `SessionResult.from` reads it.
+  - The second dialog comes from Android's `SilentUpdatePolicy`: one silent update per app in
+    30 seconds. `Installs.secondTry` waits that out and then finishes without asking. It tries
+    once, can be stopped, and Play Protect checks it like the first.
+  - Why the first try ends is not known. Android's own words are kept under Details, "Last try"
+    (`InstallNotes`), for the next time.
 - **Older versions:** Store 0.0.2 and earlier used `DownloadManager` and the installer intent.
   Its completion broadcast never reached the unexported receiver, so rows stayed on
   "Downloading" until the app was reopened.
