@@ -11,18 +11,23 @@ import android.graphics.Shader
 import android.graphics.drawable.Drawable
 import com.harithkavish.store.R
 
-/** A card: dark, hairline-edged, with the app's own colour glowing in its corner as it opens. */
+/**
+ * An app's place in the panel. Closed it is part of the panel; as it opens it rises into a card
+ * of its own, hairline-edged, with the app's colour glowing in its corner.
+ */
 class CardBackground(context: Context) : Drawable() {
 
     private val density = context.resources.displayMetrics.density
-    private val radius = 26 * density
-    private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = context.getColor(R.color.surface) }
+    private val radius = 24 * density
+    private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = context.lookColor(R.attr.storeSurfaceRaised) }
     private val glowPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val edge = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         strokeWidth = density
-        color = context.getColor(R.color.hairline)
+        color = context.lookColor(R.attr.storeHairline)
     }
+    private val fillAlpha = fill.alpha
+    private val edgeAlpha = edge.alpha
     private val rect = RectF()
 
     var accent: Int = 0
@@ -47,13 +52,16 @@ class CardBackground(context: Context) : Drawable() {
         }
 
     override fun draw(canvas: Canvas) {
+        if (glow <= 0f) return
         rect.set(bounds)
+        fill.alpha = (fillAlpha * glow).toInt()
         canvas.drawRoundRect(rect, radius, radius, fill)
         if (glowPaint.shader != null) {
-            glowPaint.alpha = ((0.25f + 0.75f * glow) * 255).toInt()
+            glowPaint.alpha = (255 * glow).toInt()
             canvas.drawRoundRect(rect, radius, radius, glowPaint)
         }
         rect.inset(density / 2, density / 2)
+        edge.alpha = (edgeAlpha * glow).toInt()
         canvas.drawRoundRect(rect, radius, radius, edge)
     }
 

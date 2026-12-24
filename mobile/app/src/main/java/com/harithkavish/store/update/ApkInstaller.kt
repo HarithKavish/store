@@ -57,7 +57,8 @@ class ApkInstaller(context: Context) {
     fun asksUpFront(request: InstallRequest): Boolean =
         InstallPlan.asksUpFront(Build.VERSION.SDK_INT, installsSilently(request.packageName))
 
-    private fun installsSilently(packageName: String): Boolean {
+    /** Whether Android will update the installed copy without a dialog of its own. */
+    fun installsSilently(packageName: String): Boolean {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return false
         val packages = context.packageManager
         return try {

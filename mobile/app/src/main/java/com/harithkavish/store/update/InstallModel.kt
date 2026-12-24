@@ -29,6 +29,12 @@ sealed interface InstallState {
     data object Installing : InstallState
 
     /**
+     * Play Protect stopped a silent update; Store is about to go through with it a second
+     * time. The user can still call it off.
+     */
+    data object Finishing : InstallState
+
+    /**
      * Android wants the user to confirm, in its own dialog; [intent] opens it. [beforeDownload]
      * is true when it is asking up front, false when the app is already downloaded.
      */
@@ -40,6 +46,8 @@ sealed interface SessionResult {
     data object Installed : SessionResult
     /** The user said no in Android's dialog. */
     data object Cancelled : SessionResult
+    /** Play Protect's check did not pass, or did not finish. */
+    data object Blocked : SessionResult
     /** No final status arrived in time; the installed version is re-read instead. */
     data object Unknown : SessionResult
     data class Failed(val reason: String) : SessionResult
@@ -47,7 +55,10 @@ sealed interface SessionResult {
     companion object {
         fun from(status: Int, message: String?): SessionResult = when (status) {
             PackageInstaller.STATUS_SUCCESS -> Installed
-            PackageInstaller.STATUS_FAILURE_ABORTED -> Cancelled
+            // One status for two things: the user's no, and a failed check by Play Protect
+            // (PackageManager.installStatusToPublicStatus). Only the message tells them apart.
+            PackageInstaller.STATUS_FAILURE_ABORTED ->
+                if (message != null && "INSTALL_FAILED_VERIFICATION" in message) Blocked else Cancelled
             PackageInstaller.STATUS_FAILURE_STORAGE -> Failed("not enough storage")
             PackageInstaller.STATUS_FAILURE_INCOMPATIBLE -> Failed("not compatible with this phone")
             PackageInstaller.STATUS_FAILURE_CONFLICT -> Failed("conflicts with the installed copy")
@@ -106,6 +117,17 @@ object InstallPlan {
      */
     fun installsSilently(sdk: Int, installedByStore: Boolean, targetSdk: Int): Boolean =
         sdk >= 31 && installedByStore && targetSdk >= sdk - 2
+
+    /**
+     * Android lets one installer update an app silently only once in 30 seconds
+     * (SilentUpdatePolicy); sooner than that it shows its own dialog. A little over, since the
+     * count starts slightly after the commit.
+     */
+    const val SILENT_GAP_MS = 35_000L
+
+    /** How long to hold back the second silent update of an app after the first. */
+    fun waitForSilent(firstCommitAt: Long, now: Long, gap: Long = SILENT_GAP_MS): Long =
+        (firstCommitAt + gap - now).coerceIn(0, gap)
 
     /** Android refused the APK because its name is not the one the user approved. */
     fun isApprovalMismatch(result: SessionResult): Boolean =
