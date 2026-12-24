@@ -5,10 +5,10 @@
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:clipChildren="false"
-    android:paddingStart="16dp"
-    android:paddingTop="5dp"
-    android:paddingEnd="16dp"
-    android:paddingBottom="5dp">
+    android:paddingStart="8dp"
+    android:paddingTop="2dp"
+    android:paddingEnd="8dp"
+    android:paddingBottom="2dp">
 
     <LinearLayout
         android:id="@+id/appCard"
@@ -23,12 +23,12 @@
             android:background="@drawable/bg_card_ripple"
             android:gravity="center_vertical"
             android:orientation="horizontal"
-            android:padding="14dp">
+            android:padding="10dp">
 
             <com.harithkavish.store.ui.AppIconView
                 android:id="@+id/appIcon"
-                android:layout_width="60dp"
-                android:layout_height="60dp" />
+                android:layout_width="56dp"
+                android:layout_height="56dp" />
 
             <LinearLayout
                 android:layout_width="0dp"
@@ -96,8 +96,8 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:orientation="vertical"
-                android:paddingStart="18dp"
-                android:paddingEnd="18dp"
+                android:paddingStart="14dp"
+                android:paddingEnd="14dp"
                 android:paddingBottom="20dp" />
         </com.harithkavish.store.ui.ExpandLayout>
     </LinearLayout>

@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Every colour of the app. The four looks in themes.xml give them their values. -->
+    <attr name="storePage" format="color" />
+    <attr name="storePageThick" format="color" />
+    <attr name="storeSurface" format="color" />
+    <attr name="storeSurfaceRaised" format="color" />
+    <attr name="storeSurfaceHigh" format="color" />
+    <attr name="storeIsland" format="color" />
+    <attr name="storeChosen" format="color" />
+    <attr name="storeOnChosen" format="color" />
+    <attr name="storeDialog" format="color" />
+    <attr name="storeHairline" format="color" />
+    <attr name="storeHairlineStrong" format="color" />
+    <attr name="storeText" format="color" />
+    <attr name="storeTextMuted" format="color" />
+    <attr name="storeTextFaint" format="color" />
+    <attr name="storeAccent" format="color" />
+    <attr name="storeOnAccent" format="color" />
+    <attr name="storeUpdate" format="color" />
+    <attr name="storeOnUpdate" format="color" />
+    <attr name="storeUpdateSoft" format="color" />
+    <attr name="storeUpdateContainer" format="color" />
+    <attr name="storeOnUpdateContainer" format="color" />
+    <attr name="storeUpdateProgress" format="color" />
+    <attr name="storeRipple" format="color" />
+</resources>

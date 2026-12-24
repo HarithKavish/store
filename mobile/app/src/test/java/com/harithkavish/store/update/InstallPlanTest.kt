@@ -78,6 +78,28 @@ class InstallPlanTest {
     }
 
     @Test
+    fun `Play Protect's refusal is not taken for the user's no`() {
+        val blocked = "INSTALL_FAILED_VERIFICATION_FAILURE: Install not allowed for file:///data/app/vmdl1.tmp"
+        assertEquals(SessionResult.Blocked, SessionResult.from(PackageInstaller.STATUS_FAILURE_ABORTED, blocked))
+        assertEquals(
+            SessionResult.Cancelled,
+            SessionResult.from(PackageInstaller.STATUS_FAILURE_ABORTED, "INSTALL_FAILED_ABORTED: User rejected permissions")
+        )
+        assertEquals(
+            "INSTALL_FAILED_VERIFICATION_FAILURE: Install not allowed",
+            InstallNotes.wordsFor(SessionResult.Blocked, blocked)
+        )
+        assertNull(InstallNotes.wordsFor(SessionResult.Cancelled, "INSTALL_FAILED_ABORTED: User rejected permissions"))
+    }
+
+    @Test
+    fun `a second silent try waits until Android stops asking`() {
+        assertTrue("Android's own limit is 30 s", InstallPlan.SILENT_GAP_MS > 30_000)
+        assertEquals(30_000, InstallPlan.waitForSilent(firstCommitAt = 1_000, now = 6_000, gap = 35_000))
+        assertEquals(0, InstallPlan.waitForSilent(firstCommitAt = 1_000, now = 90_000, gap = 35_000))
+    }
+
+    @Test
     fun `download percent is bounded and unknown without a length`() {
         assertEquals(42, InstallState.Downloading(420, 1000).percent)
         assertEquals(100, InstallState.Downloading(1200, 1000).percent)

@@ -2,51 +2,168 @@
 <resources>
 
     <!--
-      Always dark, pure black: Theme.AppCompat.NoActionBar rather than DayNight, so the
-      store looks the same whatever the phone's setting. Still AppCompat, not Material:
-      a theme alone is not worth Material's APK weight.
+      The launch screen: light or dark with the phone (window_start is in values-night too).
+      StoreListActivity swaps this for the look chosen under Personalisation before its window
+      is made. AppCompat, not Material: a theme alone is not worth Material's APK weight.
     -->
-    <style name="Theme.Store" parent="Theme.AppCompat.NoActionBar">
-        <item name="colorPrimary">@color/page</item>
-        <item name="colorPrimaryDark">@color/page</item>
-        <item name="colorAccent">@color/update</item>
-        <item name="colorControlNormal">@color/text_muted</item>
-        <item name="android:windowBackground">@color/page</item>
-        <item name="android:statusBarColor">@color/page</item>
-        <item name="android:navigationBarColor">@color/page</item>
-        <item name="android:windowLightStatusBar">false</item>
-        <item name="android:textColorPrimary">@color/text</item>
-        <item name="android:textColorSecondary">@color/text_muted</item>
-        <item name="android:textColorHint">@color/text_faint</item>
-        <item name="alertDialogTheme">@style/Theme.Store.Dialog</item>
+    <style name="Theme.Store" parent="Look.Light">
+        <item name="android:windowBackground">@color/window_start</item>
     </style>
 
-    <style name="Theme.Store.Dialog" parent="Theme.AppCompat.Dialog.Alert">
-        <item name="colorAccent">@color/update</item>
+    <!-- Light: the store website's palette, the same as My Life and Gallery. -->
+    <style name="Look.Light" parent="Theme.AppCompat.Light.NoActionBar">
+        <item name="colorPrimary">?attr/storePage</item>
+        <item name="colorPrimaryDark">?attr/storePage</item>
+        <item name="colorAccent">?attr/storeUpdate</item>
+        <item name="colorControlNormal">?attr/storeTextMuted</item>
+        <item name="android:windowBackground">@color/window_light</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:textColorPrimary">?attr/storeText</item>
+        <item name="android:textColorSecondary">?attr/storeTextMuted</item>
+        <item name="android:textColorHint">?attr/storeTextFaint</item>
+        <item name="alertDialogTheme">@style/Dialog.Light</item>
+        <item name="storePage">#F4F9FB</item>
+        <item name="storePageThick">#F4F9FB</item>
+        <item name="storeSurface">#FFFFFF</item>
+        <item name="storeSurfaceRaised">#F1F6F8</item>
+        <item name="storeSurfaceHigh">#E4EEF2</item>
+        <item name="storeIsland">#E4EEF2</item>
+        <item name="storeChosen">#C9D6DB</item>
+        <item name="storeOnChosen">#081F29</item>
+        <item name="storeDialog">#FFFFFF</item>
+        <item name="storeHairline">#1A081F29</item>
+        <item name="storeHairlineStrong">#33081F29</item>
+        <item name="storeText">#182028</item>
+        <item name="storeTextMuted">#5A646D</item>
+        <item name="storeTextFaint">#626C75</item>
+        <item name="storeAccent">#123F50</item>
+        <item name="storeOnAccent">#FFFFFF</item>
+        <item name="storeUpdate">#1F5DB8</item>
+        <item name="storeOnUpdate">#FFFFFF</item>
+        <item name="storeUpdateSoft">#141F5DB8</item>
+        <item name="storeUpdateContainer">#DCE8FB</item>
+        <item name="storeOnUpdateContainer">#123B7A</item>
+        <item name="storeUpdateProgress">#A9C7F5</item>
+        <item name="storeRipple">#1F081F29</item>
+    </style>
+
+    <!-- Dark: pure black, with the same cards as My Life and Gallery. -->
+    <style name="Look.Dark" parent="Theme.AppCompat.NoActionBar">
+        <item name="colorPrimary">?attr/storePage</item>
+        <item name="colorPrimaryDark">?attr/storePage</item>
+        <item name="colorAccent">?attr/storeUpdate</item>
+        <item name="colorControlNormal">?attr/storeTextMuted</item>
+        <item name="android:windowBackground">@color/window_dark</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:textColorPrimary">?attr/storeText</item>
+        <item name="android:textColorSecondary">?attr/storeTextMuted</item>
+        <item name="android:textColorHint">?attr/storeTextFaint</item>
+        <item name="alertDialogTheme">@style/Dialog.Dark</item>
+        <item name="storePage">#000000</item>
+        <item name="storePageThick">#000000</item>
+        <item name="storeSurface">#121A1F</item>
+        <item name="storeSurfaceRaised">#182127</item>
+        <item name="storeSurfaceHigh">#212B32</item>
+        <item name="storeIsland">#212B32</item>
+        <item name="storeChosen">#3A4A53</item>
+        <item name="storeOnChosen">#EEF2F4</item>
+        <item name="storeDialog">#182127</item>
+        <item name="storeHairline">#1CFFFFFF</item>
+        <item name="storeHairlineStrong">#33FFFFFF</item>
+        <item name="storeText">#EEF2F4</item>
+        <item name="storeTextMuted">#A4AFB6</item>
+        <item name="storeTextFaint">#84919A</item>
+        <item name="storeAccent">#CEDFE6</item>
+        <item name="storeOnAccent">#081F29</item>
+        <item name="storeUpdate">#8AB4F8</item>
+        <item name="storeOnUpdate">#000000</item>
+        <item name="storeUpdateSoft">#1F8AB4F8</item>
+        <item name="storeUpdateContainer">#16263F</item>
+        <item name="storeOnUpdateContainer">#D6E4FF</item>
+        <item name="storeUpdateProgress">#35609F</item>
+        <item name="storeRipple">#24FFFFFF</item>
+    </style>
+
+    <!--
+      Glassy: Android draws the phone's wallpaper behind the window (the app never sees it) and
+      blurs it, under a veil of the page's colour. storePageThick is the veil for when nothing
+      blurs. LookTest checks every text colour over the worst wallpapers, white and black.
+    -->
+    <style name="Look.Light.Glass">
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowShowWallpaper">true</item>
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="storePage">#A8F4F9FB</item>
+        <item name="storePageThick">#D6F4F9FB</item>
+        <item name="storeSurface">#99FFFFFF</item>
+        <item name="storeSurfaceRaised">#99FFFFFF</item>
+        <item name="storeSurfaceHigh">#EBE0EBF0</item>
+        <item name="storeIsland">#EBECF4F7</item>
+        <item name="storeTextMuted">#303A42</item>
+        <item name="storeTextFaint">#46515A</item>
+        <item name="storeAccent">#103A4A</item>
+        <item name="storeUpdate">#17498F</item>
+    </style>
+
+    <style name="Look.Dark.Glass">
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowShowWallpaper">true</item>
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="storePage">#B3060A0D</item>
+        <item name="storePageThick">#D6060A0D</item>
+        <item name="storeSurface">#8C1C272E</item>
+        <item name="storeSurfaceRaised">#8C2A353D</item>
+        <item name="storeSurfaceHigh">#EB2B3840</item>
+        <item name="storeIsland">#EB212B32</item>
+        <item name="storeHairline">#24FFFFFF</item>
+        <item name="storeTextMuted">#C8D1D6</item>
+        <item name="storeTextFaint">#A4AFB6</item>
+        <item name="storeUpdate">#A6C7FF</item>
+    </style>
+
+    <!-- Dialogs stay solid in every look, to be readable. -->
+    <style name="Dialog.Light" parent="Theme.AppCompat.Light.Dialog.Alert">
+        <item name="colorAccent">?attr/storeUpdate</item>
         <item name="android:windowBackground">@drawable/bg_dialog</item>
-        <item name="android:textColorPrimary">@color/text</item>
-        <item name="android:textColorSecondary">@color/text_muted</item>
+        <item name="android:windowShowWallpaper">false</item>
+        <item name="android:textColorPrimary">?attr/storeText</item>
+        <item name="android:textColorSecondary">?attr/storeTextMuted</item>
+    </style>
+
+    <style name="Dialog.Dark" parent="Theme.AppCompat.Dialog.Alert">
+        <item name="colorAccent">?attr/storeUpdate</item>
+        <item name="android:windowBackground">@drawable/bg_dialog</item>
+        <item name="android:windowShowWallpaper">false</item>
+        <item name="android:textColorPrimary">?attr/storeText</item>
+        <item name="android:textColorSecondary">?attr/storeTextMuted</item>
     </style>
 
     <style name="PageTitle">
-        <item name="android:textSize">40sp</item>
+        <item name="android:textSize">32sp</item>
         <item name="android:fontFamily">sans-serif-medium</item>
-        <item name="android:textColor">@color/text</item>
+        <item name="android:textColor">?attr/storeText</item>
         <item name="android:letterSpacing">-0.02</item>
     </style>
 
     <style name="AppName">
         <item name="android:textSize">17sp</item>
         <item name="android:fontFamily">sans-serif-medium</item>
-        <item name="android:textColor">@color/text</item>
+        <item name="android:textColor">?attr/storeText</item>
         <item name="android:maxLines">1</item>
         <item name="android:ellipsize">end</item>
     </style>
 
     <style name="AppMeta">
         <item name="android:textSize">13sp</item>
-        <item name="android:textColor">@color/text_muted</item>
+        <item name="android:textColor">?attr/storeTextMuted</item>
         <item name="android:maxLines">1</item>
         <item name="android:ellipsize">end</item>
+    </style>
+
+    <style name="ChoiceLabel" parent="AppMeta">
+        <item name="android:layout_marginStart">4dp</item>
+        <item name="android:layout_marginBottom">6dp</item>
     </style>
 </resources>

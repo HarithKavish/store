@@ -16,8 +16,8 @@ import com.harithkavish.store.R
 class SegmentedControl @JvmOverloads constructor(context: Context, attrs: AttributeSet? = null) : LinearLayout(context, attrs) {
 
     private val density = resources.displayMetrics.density
-    private val track = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = context.getColor(R.color.surface) }
-    private val thumb = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = context.getColor(R.color.surface_high) }
+    private val track = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = context.lookColor(R.attr.storeIsland) }
+    private val thumb = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = context.lookColor(R.attr.storeChosen) }
     private var position = 0f
     private var animator: ValueAnimator? = null
     var selected = 0
@@ -65,7 +65,7 @@ class SegmentedControl @JvmOverloads constructor(context: Context, attrs: Attrib
         for (i in 0 until childCount) {
             val view = getChildAt(i) as TextView
             view.isSelected = i == selected
-            view.setTextColor(context.getColor(if (i == selected) R.color.text else R.color.text_muted))
+            view.setTextColor(context.lookColor(if (i == selected) R.attr.storeOnChosen else R.attr.storeTextMuted))
         }
     }
 

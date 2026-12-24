@@ -10,7 +10,7 @@
         android:id="@+id/factLabel"
         android:layout_width="104dp"
         android:layout_height="wrap_content"
-        android:textColor="@color/text_faint"
+        android:textColor="?attr/storeTextFaint"
         android:textSize="14sp"
         tools:text="Requires" />
 
@@ -20,7 +20,7 @@
         android:layout_height="wrap_content"
         android:layout_weight="1"
         android:lineSpacingMultiplier="1.15"
-        android:textColor="@color/text"
+        android:textColor="?attr/storeText"
         android:textSize="14sp"
         tools:text="Android 10 or newer" />
 </LinearLayout>

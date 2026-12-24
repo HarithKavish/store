@@ -44,7 +44,7 @@ class AppAdapter(
     /** The open cards, by slug. */
     val expanded = mutableSetOf<String>()
     /** Cards that have already made their entrance. */
-    private val introduced = mutableSetOf<String>()
+    val introduced = mutableSetOf<String>()
 
     class ViewHolder(view: View) : RecyclerView.ViewHolder(view) {
         val card: View = view.findViewById(R.id.appCard)
@@ -97,7 +97,7 @@ class AppAdapter(
 
     override fun onBindViewHolder(holder: ViewHolder, position: Int) {
         val row = getItem(position)
-        holder.background.accent = row.app.accent ?: holder.itemView.context.getColor(R.color.update)
+        holder.background.accent = row.app.accent ?: holder.itemView.context.lookColor(R.attr.storeUpdate)
         holder.name.text = row.app.name
         val open = row.app.slug in expanded
         bindLive(holder, row, animate = false)
@@ -147,7 +147,7 @@ class AppAdapter(
         h.action.show(actionLook(context, row, isSelf), animate)
         setTextIfChanged(h.tagline, if (isSelf) context.getString(R.string.this_app) else row.app.tagline)
         setTextIfChanged(h.status, statusLine(context, row))
-        h.status.setTextColor(context.getColor(if (row.hasUpdate || row.install != null) R.color.update else R.color.text_faint))
+        h.status.setTextColor(context.lookColor(if (row.hasUpdate || row.install != null) R.attr.storeUpdate else R.attr.storeTextFaint))
     }
 
     private fun setTextIfChanged(view: TextView, text: String) {
@@ -173,14 +173,14 @@ class AppAdapter(
                 paragraph(box, row.app.description)
             }
             row.app.features.forEach { feature ->
-                text(box, feature.title, 14f, R.color.text, top = 14, bold = true)
-                text(box, feature.detail, 14f, R.color.text_muted, top = 2)
+                text(box, feature.title, 14f, R.attr.storeText, top = 14, bold = true)
+                text(box, feature.detail, 14f, R.attr.storeTextMuted, top = 2)
             }
         }
         heading(box, context.getString(R.string.details))
         facts(context, row).forEach { (label, value) -> fact(box, label, value) }
         row.app.links.forEach { link ->
-            val view = text(box, link.label, 14f, R.color.update, top = 8, bold = true)
+            val view = text(box, link.label, 14f, R.attr.storeUpdate, top = 8, bold = true)
             view.setBackgroundResource(R.drawable.bg_link)
             val pad = view.dp(14)
             view.setPadding(pad, view.dp(10), pad, view.dp(10))
@@ -195,23 +195,24 @@ class AppAdapter(
         row.manifest?.sizeBytes?.takeIf { it > 0 }
             ?.let { context.getString(R.string.fact_size) to Formatter.formatShortFileSize(context, it) },
         row.app.category.takeIf { it.isNotBlank() }?.let { context.getString(R.string.fact_category) to it },
-        row.app.androidBuild?.requirements?.let { context.getString(R.string.fact_requires) to it }
+        row.app.androidBuild?.requirements?.let { context.getString(R.string.fact_requires) to it },
+        row.lastProblem?.let { context.getString(R.string.fact_problem) to it }
     )
 
     private fun heading(box: LinearLayout, value: String) {
-        val view = text(box, value, 16f, R.color.text, top = if (box.childCount == 0) 6 else 22, bold = true)
+        val view = text(box, value, 16f, R.attr.storeText, top = if (box.childCount == 0) 6 else 22, bold = true)
         ViewCompat.setAccessibilityHeading(view, true)
     }
 
     private fun paragraph(box: LinearLayout, value: String) {
-        text(box, value, 14f, R.color.text_muted, top = 6)
+        text(box, value, 14f, R.attr.storeTextMuted, top = 6)
     }
 
     private fun text(box: LinearLayout, value: String, size: Float, color: Int, top: Int, bold: Boolean = false): TextView {
         val view = androidx.appcompat.widget.AppCompatTextView(box.context)
         view.text = value
         view.textSize = size
-        view.setTextColor(box.context.getColor(color))
+        view.setTextColor(box.context.lookColor(color))
         view.setLineSpacing(0f, 1.2f)
         if (bold) view.typeface = MEDIUM
         box.addView(view, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
@@ -256,6 +257,7 @@ class AppAdapter(
                 else look(R.string.action_open, ActionButton.Tone.OPEN, true)
                 AppStatus.UNKNOWN -> look(R.string.action_soon, ActionButton.Tone.NONE, false)
                 AppStatus.IN_PROGRESS -> when (val install = row.install) {
+                    InstallState.Finishing -> look(R.string.action_stop, ActionButton.Tone.OPEN, true)
                     is InstallState.NeedsConfirmation -> look(R.string.action_confirm, ActionButton.Tone.UPDATE, true)
                     is InstallState.Downloading -> ActionButton.Look(
                         context.getString(R.string.action_percent, install.percent ?: 0),
@@ -276,6 +278,7 @@ class AppAdapter(
                     if (install.total > 0) context.getString(R.string.status_bytes, size(install.bytes), size(install.total))
                     else size(install.bytes)
                 InstallState.Installing -> context.getString(R.string.status_installing)
+                InstallState.Finishing -> context.getString(R.string.status_finishing)
                 is InstallState.NeedsConfirmation -> context.getString(R.string.status_confirm)
                 InstallState.Queued -> context.getString(R.string.status_queued)
                 null -> when {

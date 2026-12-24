@@ -1,13 +1,18 @@
 package com.harithkavish.store.ui
 
+import android.app.UiModeManager
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.view.View
 import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.Lifecycle
 import androidx.recyclerview.widget.ConcatAdapter
 import androidx.recyclerview.widget.DefaultItemAnimator
@@ -22,15 +27,18 @@ import com.harithkavish.store.databinding.ActivityStoreListBinding
 import com.harithkavish.store.installed.InstalledAppsResolver
 import com.harithkavish.store.update.ApkInstaller
 import com.harithkavish.store.update.BatchProgress
+import com.harithkavish.store.update.InstallNotes
 import com.harithkavish.store.update.InstallOutcome
 import com.harithkavish.store.update.InstallState
 import com.harithkavish.store.update.Installs
 import com.harithkavish.store.update.SessionResult
+import java.util.function.Consumer
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 class StoreListActivity : AppCompatActivity() {
@@ -42,7 +50,7 @@ class StoreListActivity : AppCompatActivity() {
     private lateinit var installedApps: InstalledAppsResolver
     private lateinit var apkInstaller: ApkInstaller
 
-    private lateinit var header: HeaderAdapter
+    private lateinit var header: Header
     private lateinit var updates: UpdatesAdapter
     private lateinit var loading: LoadingAdapter
     private lateinit var apps: AppAdapter
@@ -57,6 +65,10 @@ class StoreListActivity : AppCompatActivity() {
     private var isLoading = false
     /** How far a running group of installs has got. */
     private var batch: BatchProgress? = null
+    /** What this screen is wearing. */
+    private lateinit var look: Look
+    /** Told when the phone starts or stops blurring behind windows (battery saver, for one). */
+    private var blurWatch: Consumer<Boolean>? = null
     /** Apps to install as soon as the user has let Store install apps and is back here. */
     private var awaitingPermission: List<String> = emptyList()
     /** Up-front dialogs the user has already brought back once; see [reopenConfirmation]. */
@@ -68,17 +80,23 @@ class StoreListActivity : AppCompatActivity() {
     private var confirmationOpen = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        look = Look.chosen(this)
+        setTheme(look.theme)
         super.onCreate(savedInstanceState)
         binding = ActivityStoreListBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        dressWindow()
 
         installedApps = InstalledAppsResolver(packageManager)
         apkInstaller = ApkInstaller(this)
 
         val icons = IconLoader(scope)
-        header = HeaderAdapter(
+        header = Header(
+            binding.header,
             onQuery = { query = it; render() },
-            onFilter = { filter = it; render() }
+            onFilter = { filter = it; render() },
+            onMode = ::chooseMode,
+            onFinish = ::chooseFinish
         )
         updates = UpdatesAdapter { startUpdateAll() }
         loading = LoadingAdapter()
@@ -86,8 +104,17 @@ class StoreListActivity : AppCompatActivity() {
         message = MessageAdapter()
         savedInstanceState?.getStringArrayList(STATE_EXPANDED)?.let { apps.expanded += it }
         awaitingPermission = savedInstanceState?.getStringArrayList(STATE_AWAITING).orEmpty()
+        filter = Filter.entries[savedInstanceState?.getInt(STATE_FILTER) ?: 0]
+        header.setState(filter, updateCount = 0, animate = false)
+        header.openChoices(savedInstanceState?.getBoolean(STATE_CHOICES) == true, animate = false)
+        // Changing the look restarts the screen; it comes back with its apps already there.
+        @Suppress("DEPRECATION")
+        (lastCustomNonConfigurationInstance as? Kept)?.let {
+            rows = it.rows
+            apps.introduced += it.introduced
+        }
         binding.appList.layoutManager = LinearLayoutManager(this)
-        binding.appList.adapter = ConcatAdapter(header, updates, loading, apps, message)
+        binding.appList.adapter = ConcatAdapter(updates, loading, apps, message)
         (binding.appList.itemAnimator as DefaultItemAnimator).apply {
             // Cards change in place. The default cross-fades the old card into the new one on
             // every change, which made it blink with each percent of a download.
@@ -96,21 +123,8 @@ class StoreListActivity : AppCompatActivity() {
             removeDuration = 140
             moveDuration = Motion.STANDARD
         }
-        // The title sinks back as the page scrolls over it.
-        binding.appList.addOnScrollListener(object : RecyclerView.OnScrollListener() {
-            override fun onScrolled(list: RecyclerView, dx: Int, dy: Int) {
-                val title = header.title ?: return
-                val gone = (-((title.parent as View).top) / (72 * resources.displayMetrics.density)).coerceIn(0f, 1f)
-                title.alpha = 1f - gone
-                title.pivotX = 0f
-                title.pivotY = title.height.toFloat()
-                title.scaleX = 1f - 0.12f * gone
-                title.scaleY = 1f - 0.12f * gone
-            }
-        })
-
-        binding.swipeRefresh.setColorSchemeColors(getColor(R.color.update))
-        binding.swipeRefresh.setProgressBackgroundColorSchemeColor(getColor(R.color.surface_raised))
+        binding.swipeRefresh.setColorSchemeColors(lookColor(R.attr.storeUpdate))
+        binding.swipeRefresh.setProgressBackgroundColorSchemeColor(lookColor(R.attr.storeDialog))
         binding.swipeRefresh.setOnRefreshListener { loadCatalog() }
 
         scope.launch {
@@ -155,13 +169,91 @@ class StoreListActivity : AppCompatActivity() {
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         outState.putStringArrayList(STATE_EXPANDED, ArrayList(apps.expanded))
+        outState.putInt(STATE_FILTER, filter.ordinal)
+        outState.putBoolean(STATE_CHOICES, header.choicesOpen)
         // Android may end Store's process while the user is changing its permission.
         outState.putStringArrayList(STATE_AWAITING, ArrayList(awaitingPermission))
     }
 
+    @Deprecated("Deprecated in Java")
+    override fun onRetainCustomNonConfigurationInstance(): Any = Kept(rows, apps.introduced)
+
     override fun onDestroy() {
         super.onDestroy()
         scope.cancel()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            blurWatch?.let { windowManager.removeCrossWindowBlurEnabledListener(it) }
+        }
+    }
+
+    // ---- the look ----
+
+    /** The page runs under the status and navigation bars; what is on it keeps clear of them and of the keyboard. */
+    private fun dressWindow() {
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        WindowCompat.getInsetsController(window, window.decorView).run {
+            isAppearanceLightStatusBars = !look.dark
+            isAppearanceLightNavigationBars = !look.dark
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) window.isNavigationBarContrastEnforced = false
+        binding.panel.clipToOutline = true
+        ViewCompat.setOnApplyWindowInsetsListener(binding.page) { page, insets ->
+            val clear = insets.getInsets(
+                WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout() or WindowInsetsCompat.Type.ime()
+            )
+            page.setPadding(clear.left, clear.top, clear.right, clear.bottom)
+            WindowInsetsCompat.CONSUMED
+        }
+
+        frost(blurred = false)
+        if (look.glassy && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            // Answers at once with how things stand.
+            blurWatch = Consumer<Boolean> { frost(it) }.also { windowManager.addCrossWindowBlurEnabledListener(it) }
+        }
+    }
+
+    /** Glassy: blurs the wallpaper behind the window, or thickens the veil over it where nothing can blur it. */
+    private fun frost(blurred: Boolean) {
+        if (look.glassy && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            window.setBackgroundBlurRadius(if (blurred) (BLUR_DP * resources.displayMetrics.density).toInt() else 0)
+        }
+        binding.page.setBackgroundColor(lookColor(if (blurred) R.attr.storePage else R.attr.storePageThick))
+    }
+
+    private fun chooseMode(mode: Look.Mode) {
+        Look.setMode(this, mode)
+        afterSlide {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                // Android is told too, for the launch screen. When that changes anything it
+                // restarts this screen itself, before the check in wearChosen.
+                getSystemService(UiModeManager::class.java).setApplicationNightMode(
+                    when (mode) {
+                        Look.Mode.LIGHT -> UiModeManager.MODE_NIGHT_NO
+                        Look.Mode.DARK -> UiModeManager.MODE_NIGHT_YES
+                        Look.Mode.SYSTEM -> UiModeManager.MODE_NIGHT_AUTO
+                    }
+                )
+                delay(400)
+            }
+            wearChosen()
+        }
+    }
+
+    private fun chooseFinish(finish: Look.Finish) {
+        Look.setFinish(this, finish)
+        afterSlide { wearChosen() }
+    }
+
+    /** Lets the switch finish sliding first. */
+    private fun afterSlide(then: suspend () -> Unit) {
+        scope.launch {
+            delay(Motion.STANDARD)
+            then()
+        }
+    }
+
+    private fun wearChosen() {
+        if (!isFinishing && !isDestroyed && Look.chosen(this) != look) recreate()
     }
 
     private fun loadCatalog() {
@@ -200,19 +292,22 @@ class StoreListActivity : AppCompatActivity() {
     }
 
     private fun refreshInstalledStatuses() {
-        rows = rows.map { it.copy(installedVersion = installedVersionFor(it.app)) }
+        rows = rows.map { buildRow(it.app, it.manifest) }
         render()
     }
 
     private fun buildRow(app: CatalogApp, manifest: BuildManifest?): AppRowState =
-        AppRowState(app = app, manifest = manifest, installedVersion = installedVersionFor(app))
+        AppRowState(
+            app = app, manifest = manifest, installedVersion = installedVersionFor(app),
+            lastProblem = InstallNotes.of(this, app.slug)
+        )
 
     private fun installedVersionFor(app: CatalogApp): String? =
         app.androidBuild?.packageName?.let { installedApps.installedVersion(it) }
 
     private fun render() {
         val all = rows.map { row -> installStates[row.app.slug]?.let { row.copy(install = it) } ?: row }
-        header.setState(filter, all.count { it.hasUpdate })
+        header.setState(filter, all.count { it.hasUpdate }, animate = true)
         updates.submit(if (query.isBlank()) UpdatesSummary.of(all, batch?.done ?: 0, batch?.total ?: 0) else null)
 
         // Updates first, so the apps that need you are at the top; otherwise catalogue order.
@@ -253,8 +348,12 @@ class StoreListActivity : AppCompatActivity() {
         when (row.displayStatus()) {
             AppStatus.NOT_INSTALLED, AppStatus.UPDATE_AVAILABLE -> install(listOf(row))
             AppStatus.UP_TO_DATE, AppStatus.UNKNOWN -> openIfInstalled(row)
-            // Brings Android's dialog back if it was dismissed without an answer.
-            AppStatus.IN_PROGRESS -> (row.install as? InstallState.NeedsConfirmation)?.let(::reopenConfirmation)
+            AppStatus.IN_PROGRESS -> when (val install = row.install) {
+                // Brings Android's dialog back if it was dismissed without an answer.
+                is InstallState.NeedsConfirmation -> reopenConfirmation(install)
+                InstallState.Finishing -> Installs.stop(row.app.slug)
+                else -> Unit
+            }
         }
     }
 
@@ -319,10 +418,13 @@ class StoreListActivity : AppCompatActivity() {
     private fun onInstallOutcome(outcome: InstallOutcome) {
         refreshInstalledStatuses()
         val result = outcome.result
-        if (result is SessionResult.Failed) {
-            val name = rows.firstOrNull { it.app.slug == outcome.slug }?.app?.name ?: outcome.name
-            Toast.makeText(this, getString(R.string.install_failed, name, result.reason), Toast.LENGTH_LONG).show()
+        val name = rows.firstOrNull { it.app.slug == outcome.slug }?.app?.name ?: outcome.name
+        val words = when (result) {
+            is SessionResult.Failed -> getString(R.string.install_failed, name, result.reason)
+            SessionResult.Blocked -> getString(R.string.install_blocked, name)
+            else -> return
         }
+        Toast.makeText(this, words, Toast.LENGTH_LONG).show()
     }
 
     private fun showNextConfirmation() {
@@ -341,7 +443,13 @@ class StoreListActivity : AppCompatActivity() {
         }
     }
 
+    /** What outlives a restart of the screen. */
+    private class Kept(val rows: List<AppRowState>, val introduced: Set<String>)
+
     private companion object {
+        const val STATE_FILTER = "filter"
+        const val STATE_CHOICES = "choices"
+        const val BLUR_DP = 28
         const val STATE_EXPANDED = "expanded"
         const val STATE_AWAITING = "awaitingPermission"
     }
