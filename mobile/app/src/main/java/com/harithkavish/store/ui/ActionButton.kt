@@ -38,15 +38,15 @@ class ActionButton @JvmOverloads constructor(context: Context, attrs: AttributeS
 
     enum class Tone(val fill: Int, val text: Int) {
         /** Install: the light pill. */
-        GET(R.color.accent, R.color.on_accent),
+        GET(R.attr.storeAccent, R.attr.storeOnAccent),
         /** Update or confirm: the one thing on the screen asking to be pressed. */
-        UPDATE(R.color.update, R.color.on_update),
+        UPDATE(R.attr.storeUpdate, R.attr.storeOnUpdate),
         /** Open: quiet, since the app is already there. */
-        OPEN(R.color.surface_high, R.color.text),
+        OPEN(R.attr.storeSurfaceHigh, R.attr.storeText),
         /** Something is under way. */
-        BUSY(R.color.update_container, R.color.on_update_container),
+        BUSY(R.attr.storeUpdateContainer, R.attr.storeOnUpdateContainer),
         /** Nothing to press. */
-        NONE(R.color.surface_raised, R.color.text_faint)
+        NONE(R.attr.storeSurfaceRaised, R.attr.storeTextFaint)
     }
 
     private val density = resources.displayMetrics.density
@@ -77,13 +77,13 @@ class ActionButton @JvmOverloads constructor(context: Context, attrs: AttributeS
     /** Wide enough for every word it can show, so it keeps one width. */
     private val reservedWidth: Float = listOf(
         R.string.action_get, R.string.action_update, R.string.action_open, R.string.action_soon,
-        R.string.action_waiting, R.string.action_installing, R.string.action_confirm, R.string.action_current, R.string.update_all
+        R.string.action_waiting, R.string.action_installing, R.string.action_confirm, R.string.action_stop, R.string.action_current, R.string.update_all
     ).maxOf { textPaint.measureText(context.getString(it)) }
 
     init {
         isFocusable = true
         val mask = GradientDrawable().apply { cornerRadius = 999 * density; setColor(-1) }
-        foreground = RippleDrawable(ColorStateList.valueOf(context.getColor(R.color.ripple)), null, mask)
+        foreground = RippleDrawable(ColorStateList.valueOf(context.lookColor(R.attr.storeRipple)), null, mask)
         sinkOnPress(depth = 0.93f)
     }
 
@@ -93,8 +93,8 @@ class ActionButton @JvmOverloads constructor(context: Context, attrs: AttributeS
         look = next
         isEnabled = next.enabled
         contentDescription = next.text
-        val toFill = context.getColor(next.tone.fill)
-        val toText = context.getColor(next.tone.text)
+        val toFill = context.lookColor(next.tone.fill)
+        val toText = context.lookColor(next.tone.text)
 
         if (was == null || !animate) {
             lookAnimator?.cancel()
@@ -162,7 +162,7 @@ class ActionButton @JvmOverloads constructor(context: Context, attrs: AttributeS
         canvas.drawRoundRect(bounds, radius, radius, fillPaint)
 
         if (shownProgress > 0f && (look.progress != null || textIn < 1f)) {
-            progressPaint.color = context.getColor(R.color.update_progress)
+            progressPaint.color = context.lookColor(R.attr.storeUpdateProgress)
             if (look.progress == null) progressPaint.alpha = (progressPaint.alpha * (1f - textIn)).roundToInt()
             canvas.save()
             clip.rewind()

@@ -34,23 +34,23 @@ class AppIconView @JvmOverloads constructor(context: Context, attrs: AttributeSe
 
     private val density = resources.displayMetrics.density
     private val iconPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
-    private val slotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = context.getColor(R.color.surface_raised) }
+    private val slotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = context.lookColor(R.attr.storeSurfaceRaised) }
     private val edgePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         strokeWidth = density
-        color = context.getColor(R.color.hairline)
+        color = context.lookColor(R.attr.storeHairline)
     }
     private val trackPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         strokeWidth = 2.5f * density
-        color = context.getColor(R.color.surface_high)
+        color = context.lookColor(R.attr.storeSurfaceHigh)
     }
     private val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         strokeWidth = 3f * density
         strokeCap = Paint.Cap.ROUND
         strokeJoin = Paint.Join.ROUND
-        color = context.getColor(R.color.update)
+        color = context.lookColor(R.attr.storeUpdate)
     }
     private val box = RectF()
     private val path = Path()

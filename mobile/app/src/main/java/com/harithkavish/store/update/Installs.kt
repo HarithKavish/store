@@ -3,6 +3,7 @@ package com.harithkavish.store.update
 import android.content.Context
 import android.content.Intent
 import android.os.Build
+import android.os.SystemClock
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -50,7 +51,14 @@ object Installs {
     private val lock = Any()
     private val jobs = mutableMapOf<String, Job>()
     private val results = ConcurrentHashMap<Int, CompletableDeferred<SessionResult>>()
+    /** When each app was last committed, on the clock Android's own limit uses. */
+    private val committedAt = ConcurrentHashMap<String, Long>()
     private val approvals = ConcurrentHashMap<Int, CompletableDeferred<Approval>>()
+
+    /** The users' chance to call off a second try, by slug. */
+    private val stops = ConcurrentHashMap<String, CompletableDeferred<Unit>>()
+    /** Shortened by tests. */
+    internal var silentGapMs = InstallPlan.SILENT_GAP_MS
 
     private val _states = MutableStateFlow<Map<String, InstallState>>(emptyMap())
     /** slug -> state, for every app with an install under way. */
@@ -110,6 +118,12 @@ object Installs {
     /** This phone's installer cannot show the up-front dialog: carry on and ask at the end. */
     fun skipApproval(sessionId: Int) = onApproval(sessionId, Approval.UNAVAILABLE)
 
+    /** Calls off an install that is [InstallState.Finishing]. */
+    fun stop(slug: String) {
+        // The download may still have to end first; the button says so meanwhile.
+        if (stops[slug]?.complete(Unit) == true) setState(slug, InstallState.Queued)
+    }
+
     internal fun onNeedsConfirmation(slug: String, sessionId: Int, intent: Intent, beforeDownload: Boolean) {
         setState(slug, InstallState.NeedsConfirmation(sessionId, intent, beforeDownload))
         _confirmations.update { queue ->
@@ -139,6 +153,13 @@ object Installs {
             setState(request.slug, InstallState.Queued)
             result = attempt(installer, request, askUpFront = false)
         }
+        // Seen on the owner's phone (2026-12-24): Play Protect asked about a file it had not
+        // seen, the user picked "Install without scanning", and the silent update still ended
+        // there. Go through with it here instead of leaving the user to tap Update again. The
+        // second try is checked by Play Protect like the first, so a refusal still stands.
+        if (result == SessionResult.Blocked && installer.installsSilently(request.packageName)) {
+            result = secondTry(installer, request)
+        }
         synchronized(lock) {
             jobs.remove(request.slug)
             clearState(request.slug)
@@ -150,8 +171,38 @@ object Installs {
         _outcomes.tryEmit(InstallOutcome(request.slug, request.name, result))
     }
 
-    /** One install, from a new session to its final status. */
-    private suspend fun attempt(installer: ApkInstaller, request: InstallRequest, askUpFront: Boolean): SessionResult {
+    /**
+     * Downloads again, then commits only once Android will take it silently again: any sooner
+     * and it would ask the user a second question. Stopping it counts as the user's no.
+     */
+    private suspend fun secondTry(installer: ApkInstaller, request: InstallRequest): SessionResult {
+        val firstCommitAt = committedAt[request.slug] ?: SystemClock.uptimeMillis()
+        val stop = CompletableDeferred<Unit>()
+        stops[request.slug] = stop
+        setState(request.slug, InstallState.Finishing)
+        return try {
+            attempt(installer, request, askUpFront = false, quiet = true) {
+                val wait = InstallPlan.waitForSilent(firstCommitAt, SystemClock.uptimeMillis(), silentGapMs)
+                if (wait > 0) withTimeoutOrNull(wait) { stop.await() }
+                stops.remove(request.slug)
+                !stop.isCompleted
+            }
+        } finally {
+            stops.remove(request.slug)
+        }
+    }
+
+    /**
+     * One install, from a new session to its final status. [quiet] leaves the shown state alone
+     * while downloading. [mayCommit] is asked once the download is in; false ends it there.
+     */
+    private suspend fun attempt(
+        installer: ApkInstaller,
+        request: InstallRequest,
+        askUpFront: Boolean,
+        quiet: Boolean = false,
+        mayCommit: suspend () -> Boolean = { true }
+    ): SessionResult {
         var sessionId = -1
         return try {
             sessionId = installer.createSession(request)
@@ -174,11 +225,16 @@ object Installs {
             results[sessionId] = done
             downloadSlots.withPermit {
                 installer.download(sessionId, request) { bytes, total ->
-                    setState(request.slug, InstallState.Downloading(bytes, total))
+                    if (!quiet) setState(request.slug, InstallState.Downloading(bytes, total))
                 }
-                setState(request.slug, InstallState.Installing)
-                installer.commit(sessionId, request.slug)
             }
+            if (!mayCommit()) {
+                installer.abandon(sessionId)
+                return SessionResult.Cancelled
+            }
+            setState(request.slug, InstallState.Installing)
+            committedAt[request.slug] = SystemClock.uptimeMillis()
+            installer.commit(sessionId, request.slug)
             withTimeoutOrNull(RESULT_TIMEOUT_MS) { done.await() } ?: SessionResult.Unknown
         } catch (e: CancellationException) {
             throw e
