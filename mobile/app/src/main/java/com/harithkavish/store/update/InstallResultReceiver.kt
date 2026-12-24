@@ -31,7 +31,10 @@ class InstallResultReceiver : BroadcastReceiver() {
             Installs.onApproval(sessionId, Approval.from(status))
             return
         }
-        Installs.onFinished(slug, sessionId, SessionResult.from(status, intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE)))
+        val message = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE)
+        val result = SessionResult.from(status, message)
+        InstallNotes.keep(context, slug, InstallNotes.wordsFor(result, message))
+        Installs.onFinished(slug, sessionId, result)
     }
 
     private fun confirmationIntent(intent: Intent): Intent? =

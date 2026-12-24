@@ -1,9 +1,15 @@
 package com.harithkavish.store.ui
 
+import android.app.Application
 import android.os.Looper
+import android.view.View
+import androidx.test.core.app.ApplicationProvider
 import androidx.recyclerview.widget.RecyclerView
 import com.harithkavish.store.R
 import java.util.concurrent.TimeUnit
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -35,6 +41,44 @@ class StoreListActivityTest {
     @Test
     @Config(sdk = [26])
     fun `opens and survives being recreated on Android 8`() = launchAndRecreate()
+
+    @Test
+    @Config(sdk = [34])
+    fun `opens in every look, and a new one is worn at once`() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        for (mode in Look.Mode.entries) for (finish in Look.Finish.entries) {
+            Look.setMode(app, mode)
+            Look.setFinish(app, finish)
+            Robolectric.buildActivity(StoreListActivity::class.java).setup().pause().stop().destroy()
+        }
+        Look.setMode(app, Look.Mode.LIGHT)
+        Look.setFinish(app, Look.Finish.SOLID)
+        val controller = Robolectric.buildActivity(StoreListActivity::class.java).setup()
+        val before = controller.get().lookColor(R.attr.storeText)
+        val modes = controller.get().findViewById<SegmentedControl>(R.id.lookMode)
+        modes.getChildAt(Look.Mode.DARK.ordinal).performClick()
+        shadowOf(Looper.getMainLooper()).idleFor(2, TimeUnit.SECONDS)
+        assertEquals(Look.Mode.DARK, Look.mode(app))
+        assertNotEquals("still the old look", before, controller.get().lookColor(R.attr.storeText))
+    }
+
+    /** The page itself never scrolls: only the panel's list does, and the panel has room on all four sides. */
+    @Test
+    @Config(sdk = [34], qualifiers = "w360dp-h740dp-xhdpi")
+    fun `the apps scroll inside a panel with space all round`() {
+        val activity = Robolectric.buildActivity(StoreListActivity::class.java).setup().get()
+        shadowOf(Looper.getMainLooper()).idleFor(1, TimeUnit.SECONDS)
+        val page = activity.findViewById<View>(R.id.page)
+        val panel = activity.findViewById<View>(R.id.panel)
+        val header = activity.findViewById<View>(R.id.header)
+        assertTrue(panel.clipToOutline)
+        assertTrue("left", panel.left > 0)
+        assertTrue("right", panel.right < page.width)
+        assertTrue("top", panel.top > header.bottom)
+        assertTrue("bottom", panel.bottom < page.height)
+        assertTrue("room for several apps: ${panel.height}", panel.height > page.height / 2)
+        assertFalse(page.canScrollVertically(1))
+    }
 
     private companion object {
         const val LOAD_STEP_MS = 30L

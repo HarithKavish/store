@@ -46,7 +46,7 @@ class AppCardTest {
     @Before
     fun setUp() {
         val activity = Robolectric.buildActivity(AppCompatActivity::class.java)
-            .also { it.get().setTheme(R.style.Theme_Store) }.setup().get()
+            .also { it.get().setTheme(R.style.Look_Dark) }.setup().get()
         adapter = AppAdapter(IconLoader(CoroutineScope(Dispatchers.Unconfined)), SELF, {}, {})
         list = RecyclerView(activity)
         list.layoutManager = LinearLayoutManager(activity)

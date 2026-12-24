@@ -13,7 +13,9 @@ data class AppRowState(
     val manifest: BuildManifest?,
     val installedVersion: String?,
     /** The install under way for this app: queued, downloading, installing or waiting on the user. */
-    val install: InstallState? = null
+    val install: InstallState? = null,
+    /** What Android said when the last try failed, until one works. */
+    val lastProblem: String? = null
 ) {
     val status: AppStatus
         get() = when {

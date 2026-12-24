@@ -1,11 +1,8 @@
 package com.harithkavish.store.ui
 
-import android.text.Editable
-import android.text.TextWatcher
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
-import android.widget.EditText
 import android.widget.TextView
 import androidx.recyclerview.widget.RecyclerView
 import com.harithkavish.store.R
@@ -51,73 +48,6 @@ abstract class SingleAdapter(private val layout: Int) : RecyclerView.Adapter<Sin
 
     override fun onViewRecycled(holder: ViewHolder) {
         if (current === holder.itemView) current = null
-    }
-}
-
-/**
- * The title, search box and filter. It is never rebound, so the search box keeps its focus
- * and cursor while the list below it changes on every keystroke.
- */
-class HeaderAdapter(
-    private val onQuery: (String) -> Unit,
-    private val onFilter: (Filter) -> Unit
-) : SingleAdapter(R.layout.item_header) {
-
-    private var filter = Filter.ALL
-    private var updateCount = 0
-    private var query = ""
-    /** The title, for the activity to fade as the page scrolls. */
-    var title: View? = null
-        private set
-
-    init { update(show = true) }
-
-    override fun onCreate(view: View) {
-        title = view.findViewById(R.id.pageTitle)
-        val search: EditText = view.findViewById(R.id.searchField)
-        val clear: View = view.findViewById(R.id.searchClear)
-        // If RecyclerView ever recreates the header, it comes back with the search still in it.
-        search.setText(query)
-        showClear(clear, query.isNotEmpty(), animate = false)
-        search.addTextChangedListener(object : TextWatcher {
-            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
-            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
-            override fun afterTextChanged(s: Editable?) {
-                query = s?.toString().orEmpty()
-                showClear(clear, query.isNotEmpty(), animate = true)
-                onQuery(query)
-            }
-        })
-        clear.setOnClickListener { search.setText("") }
-        view.findViewById<SegmentedControl>(R.id.filters).onSelect = { onFilter(Filter.entries[it]) }
-    }
-
-    private fun showClear(view: View, show: Boolean, animate: Boolean) {
-        val target = if (show) 1f else 0f
-        view.isClickable = show
-        view.importantForAccessibility =
-            if (show) View.IMPORTANT_FOR_ACCESSIBILITY_YES else View.IMPORTANT_FOR_ACCESSIBILITY_NO
-        view.animate().alpha(target).scaleX(target).scaleY(target)
-            .setDuration(if (animate) Motion.QUICK else 0).start()
-    }
-
-    fun setState(filter: Filter, updateCount: Int) {
-        this.filter = filter
-        this.updateCount = updateCount
-        update(show = true)
-    }
-
-    override fun bind(view: View, animate: Boolean) {
-        val context = view.context
-        view.findViewById<SegmentedControl>(R.id.filters).run {
-            setLabels(listOf(
-                context.getString(R.string.filter_all),
-                if (updateCount > 0) context.getString(R.string.filter_updates_count, updateCount)
-                else context.getString(R.string.filter_updates),
-                context.getString(R.string.filter_installed)
-            ))
-            select(filter.ordinal, animate)
-        }
     }
 }
 

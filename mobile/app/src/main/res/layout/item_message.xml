@@ -9,6 +9,6 @@
     android:paddingTop="72dp"
     android:paddingEnd="40dp"
     android:paddingBottom="72dp"
-    android:textColor="@color/text_muted"
+    android:textColor="?attr/storeTextMuted"
     android:textSize="16sp"
     tools:text="No apps match that search." />
