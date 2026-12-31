@@ -33,6 +33,12 @@
             android:background="@drawable/bg_round_button"
             android:contentDescription="@string/personalisation"
             android:src="@drawable/ic_tune" />
+
+        <com.harithkavish.store.ui.AvatarView
+            android:id="@+id/profile"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:layout_marginStart="10dp" />
     </LinearLayout>
 
     <!-- Personalisation, opened in place by the button above. -->
@@ -83,6 +89,7 @@
     </com.harithkavish.store.ui.ExpandLayout>
 
     <FrameLayout
+        android:id="@+id/search"
         android:layout_width="match_parent"
         android:layout_height="52dp"
         android:layout_marginTop="14dp">

@@ -23,7 +23,7 @@ import kotlin.math.sin
  * An app's icon. While the app installs, the icon shrinks into a rippling ring that fills
  * with the download, then springs back to full size when it is done.
  */
-class AppIconView @JvmOverloads constructor(context: Context, attrs: AttributeSet? = null) : View(context, attrs) {
+class AppIconView @JvmOverloads constructor(context: Context, attrs: AttributeSet? = null) : View(context, attrs), BitmapSlot {
 
     sealed interface Ring {
         data object None : Ring
@@ -71,7 +71,7 @@ class AppIconView @JvmOverloads constructor(context: Context, attrs: AttributeSe
     private var fadeAnimator: ValueAnimator? = null
     private var turnAnimator: ValueAnimator? = null
 
-    fun setBitmap(next: Bitmap?, fadeIn: Boolean) {
+    override fun setBitmap(next: Bitmap?, fadeIn: Boolean) {
         if (next === bitmap) return
         bitmap = next
         iconPaint.shader = next?.let { BitmapShader(it, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP) }

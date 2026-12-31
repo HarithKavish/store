@@ -23,6 +23,7 @@
         <item name="android:textColorSecondary">?attr/storeTextMuted</item>
         <item name="android:textColorHint">?attr/storeTextFaint</item>
         <item name="alertDialogTheme">@style/Dialog.Light</item>
+        <item name="popupMenuStyle">@style/Menu</item>
         <item name="storePage">#F4F9FB</item>
         <item name="storePageThick">#F4F9FB</item>
         <item name="storeSurface">#FFFFFF</item>
@@ -61,6 +62,7 @@
         <item name="android:textColorSecondary">?attr/storeTextMuted</item>
         <item name="android:textColorHint">?attr/storeTextFaint</item>
         <item name="alertDialogTheme">@style/Dialog.Dark</item>
+        <item name="popupMenuStyle">@style/Menu</item>
         <item name="storePage">#000000</item>
         <item name="storePageThick">#000000</item>
         <item name="storeSurface">#121A1F</item>
@@ -138,6 +140,11 @@
         <item name="android:windowShowWallpaper">false</item>
         <item name="android:textColorPrimary">?attr/storeText</item>
         <item name="android:textColorSecondary">?attr/storeTextMuted</item>
+    </style>
+
+    <!-- Attached to the picture in the corner; solid, like the dialogs. -->
+    <style name="Menu" parent="Widget.AppCompat.PopupMenu.Overflow">
+        <item name="android:popupBackground">@drawable/bg_menu</item>
     </style>
 
     <style name="PageTitle">
