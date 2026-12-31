@@ -3,7 +3,6 @@ package com.harithkavish.store.games
 import android.content.Context
 import android.net.Uri
 import android.os.Build
-import android.os.SystemClock
 import android.provider.Settings
 import android.util.Base64
 import java.io.IOException
@@ -14,16 +13,27 @@ import java.security.SecureRandom
 import org.json.JSONObject
 
 /** Someone said no, as opposed to not answering. */
-class RefusedException : IOException("refused")
+class RefusedException(val code: Int) : IOException("refused: $code") {
+    /** The key itself is turned down, rather than what was asked for with it. */
+    val isShut: Boolean get() = code == HttpURLConnection.HTTP_UNAUTHORIZED || code == HttpURLConnection.HTTP_FORBIDDEN
+}
+
+/** What asking Nexus who is signed in came to. */
+sealed interface Standing {
+    data class Known(val person: Person) : Standing
+    /** Nobody has signed in here, or Nexus no longer lets this phone in. */
+    data object Out : Standing
+    data object Unreachable : Standing
+}
 
 /**
- * Nexus, where the owner decides what each of his apps may do. Store is one of them, allowed to
- * read the game archive and nothing else.
+ * Nexus, where people sign in with their HarithKavish Account and see which apps they let in.
+ * Store shows nothing until somebody has.
  *
  * Signing in happens in the browser, and ends with a link only this app can receive. The link
  * carries a one-time code, which is worth nothing without the secret made here before asking. It
- * is traded for Store's own key, kept in [GameKey]; with that key Nexus hands out GitHub tokens
- * for the archive that last an hour. Those are kept in memory only.
+ * is traded for Store's own key, kept in [GameKey]. With that key Nexus says who is signed in,
+ * and hands out the games they may have ([GameArchive]).
  */
 object Nexus {
 
@@ -72,7 +82,6 @@ object Nexus {
         }
         val old = GameKey.read(context)
         val kept = runCatching { GameKey.keep(context, key) }.isSuccess
-        dropToken()
         // What is no longer used should not stay allowed.
         (if (kept) old else key)?.let(::leave)
         return if (kept) SignIn.DONE else SignIn.NOT_KEPT
@@ -86,37 +95,28 @@ object Nexus {
         false
     }
 
-    // ---- the token for GitHub ----
-
-    private class Token(val key: String, val value: String, val at: Long)
-
-    private var token: Token? = null
-
-    /** GitHub ends a token after an hour. Leaving early gives a download time to start. */
-    private const val TOKEN_MS = 50 * 60_000L
-
-    /** A GitHub token that reads the archive, or null when nobody has signed in. Reaches the network. */
-    @Synchronized
-    fun token(context: Context): String? {
-        val key = GameKey.read(context) ?: return null
-        token?.takeIf { it.key == key && SystemClock.elapsedRealtime() - it.at < TOKEN_MS }?.let { return it.value }
-        val at = SystemClock.elapsedRealtime()
-        val wanted = JSONObject("""{"repositories":["${GameArchive.REPOSITORY}"],"permissions":{"contents":"read"}}""")
-        return call("POST", "/v1/github/token", key, wanted).getString("token").also { token = Token(key, it, at) }
+    /** Who is signed in on this phone, asked anew. Reaches the network. */
+    fun standing(context: Context): Standing {
+        val key = GameKey.read(context) ?: return Standing.Out
+        return try {
+            // A key from before Store showed who is signed in comes with nobody: sign in once more.
+            val person = call("GET", "/v1/me", key, null).optJSONObject("person") ?: return Standing.Out
+            Standing.Known(Person(person.optString("name"), person.optString("picture").takeIf { it.startsWith("https://") }))
+        } catch (e: RefusedException) {
+            if (e.isShut) Standing.Out else Standing.Unreachable
+        } catch (_: Exception) {
+            Standing.Unreachable
+        }
     }
-
-    /** Forgets the token GitHub was given. True when there was one. */
-    @Synchronized
-    fun dropToken(): Boolean = (token != null).also { token = null }
 
     // ---- asking Nexus ----
 
-    private fun call(method: String, path: String, key: String?, body: JSONObject?): JSONObject {
+    internal fun call(method: String, path: String, key: String?, body: JSONObject?): JSONObject {
         val (code, text) = send(method, path, key, body)
         val answer = runCatching { JSONObject(text) }.getOrNull()
         if (code == HttpURLConnection.HTTP_OK && answer != null) return answer
         // Only Nexus's own no is a no. A page from something in between, or a fault, is neither.
-        if (code in setOf(400, 401, 403, 404, 409) && answer?.optJSONObject("error") != null) throw RefusedException()
+        if (code in setOf(400, 401, 403, 404, 409) && answer?.optJSONObject("error") != null) throw RefusedException(code)
         throw IOException("HTTP $code")
     }
 

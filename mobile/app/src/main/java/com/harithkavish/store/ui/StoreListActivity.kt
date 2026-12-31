@@ -13,6 +13,7 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.isVisible
 import androidx.lifecycle.Lifecycle
 import androidx.recyclerview.widget.ConcatAdapter
 import androidx.recyclerview.widget.DefaultItemAnimator
@@ -24,10 +25,13 @@ import com.harithkavish.store.catalog.BuildManifest
 import com.harithkavish.store.catalog.CatalogApp
 import com.harithkavish.store.catalog.CatalogRepository
 import com.harithkavish.store.databinding.ActivityStoreListBinding
+import com.harithkavish.store.games.Account
 import com.harithkavish.store.games.GameArchive
 import com.harithkavish.store.games.GameKey
 import com.harithkavish.store.games.Games
 import com.harithkavish.store.games.Nexus
+import com.harithkavish.store.games.Person
+import com.harithkavish.store.games.Standing
 import com.harithkavish.store.installed.InstalledAppsResolver
 import com.harithkavish.store.update.ApkInstaller
 import com.harithkavish.store.update.BatchProgress
@@ -62,9 +66,9 @@ class StoreListActivity : AppCompatActivity() {
     private lateinit var loading: LoadingAdapter
     private lateinit var apps: AppAdapter
     private lateinit var message: MessageAdapter
-    private lateinit var connect: ConnectAdapter
-    private lateinit var disconnect: DisconnectAdapter
 
+    /** Who is signed in. While it is nobody, Store shows the way to sign in and nothing else. */
+    private var person: Person? = null
     /** Every app, in catalogue order, before the search and the filter. */
     private var appRows: List<AppRowState> = emptyList()
     /** Every game, the same way. */
@@ -72,9 +76,11 @@ class StoreListActivity : AppCompatActivity() {
     private var section = Section.APPS
     /** What is in the section on show. */
     private val rows: List<AppRowState> get() = if (section == Section.GAMES) gameRows else appRows
-    /** What the last look at the game archive came to; null before the first. */
+    /** What the last look at the games came to; null before the first. */
     private var archive: Games? = null
-    private var gamesJob: Job? = null
+    private var catalogJob: Job? = null
+    /** Asking Nexus: who is signed in, then their games; or finishing a sign-in. */
+    private var nexusJob: Job? = null
     /** What went wrong with the last sign-in. */
     private var signInProblem: Int? = null
     private var signingIn = false
@@ -115,17 +121,20 @@ class StoreListActivity : AppCompatActivity() {
         val icons = IconLoader(scope)
         header = Header(
             binding.header,
+            icons,
             onQuery = { query = it; render() },
             onFilter = { filter = it; render() },
             onMode = ::chooseMode,
-            onFinish = ::chooseFinish
+            onFinish = ::chooseFinish,
+            onSignIn = ::signIn,
+            onSignOut = ::signOut
         )
         updates = UpdatesAdapter { startUpdateAll() }
         loading = LoadingAdapter()
         apps = AppAdapter(icons, packageName, ::onRowAction, ::openLink)
         message = MessageAdapter()
-        connect = ConnectAdapter(::signIn)
-        disconnect = DisconnectAdapter(::askDisconnect)
+        binding.gate.gateSignIn.setOnClickListener { signIn() }
+        person = Account.read(this)
         savedInstanceState?.getStringArrayList(STATE_EXPANDED)?.let { apps.expanded += it }
         awaitingPermission = savedInstanceState?.getStringArrayList(STATE_AWAITING).orEmpty()
         filter = Filter.entries[savedInstanceState?.getInt(STATE_FILTER) ?: 0]
@@ -143,7 +152,7 @@ class StoreListActivity : AppCompatActivity() {
             apps.introduced += it.introduced
         }
         binding.appList.layoutManager = LinearLayoutManager(this)
-        binding.appList.adapter = ConcatAdapter(connect, updates, loading, apps, message, disconnect)
+        binding.appList.adapter = ConcatAdapter(updates, loading, apps, message)
         (binding.appList.itemAnimator as DefaultItemAnimator).apply {
             // Cards change in place. The default cross-fades the old card into the new one on
             // every change, which made it blink with each percent of a download.
@@ -200,6 +209,8 @@ class StoreListActivity : AppCompatActivity() {
         confirmationOpen = false
         showNextConfirmation()
         resumeAwaiting()
+        // Back at the door: whatever kept this phone out may have been put right in Nexus.
+        if (person == null && nexusJob?.isActive != true) loadFromNexus()
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -294,14 +305,15 @@ class StoreListActivity : AppCompatActivity() {
     }
 
     private fun load() {
-        loadCatalog()
-        loadGames()
+        if (person != null) loadCatalog()
+        loadFromNexus()
     }
 
     private fun loadCatalog() {
+        catalogJob?.cancel()
         loadingApps = true
         render()
-        scope.launch {
+        catalogJob = scope.launch {
             val catalog = runCatching { catalogRepository.fetchCatalog() }.getOrNull()
             if (catalog != null) {
                 // Installed-version lookups are fast, synchronous PackageManager calls;
@@ -320,27 +332,36 @@ class StoreListActivity : AppCompatActivity() {
         }
     }
 
-    private fun loadGames() {
-        // Finishing a sign-in loads the games itself.
+    /** Who is signed in, and the games they may have. */
+    private fun loadFromNexus() {
+        // Finishing a sign-in comes here by itself.
         if (signingIn) return
-        gamesJob?.cancel()
+        nexusJob?.cancel()
+        if (GameKey.read(this) == null) {
+            shut(signInProblem)
+            return
+        }
         loadingGames = true
         render()
-        gamesJob = scope.launch {
-            val found = GameArchive.fetch(this@StoreListActivity)
+        nexusJob = scope.launch {
+            val standing = withContext(Dispatchers.IO) { Nexus.standing(applicationContext) }
+            when (standing) {
+                Standing.Out -> return@launch shut(R.string.connect_refused)
+                Standing.Unreachable -> if (person == null) return@launch shut(R.string.connect_offline)
+                is Standing.Known -> letIn(standing.person)
+            }
+            val found = if (standing == Standing.Unreachable) Games.Unreachable else GameArchive.fetch(applicationContext)
+            if (found == Games.Refused) return@launch shut(R.string.connect_refused)
             loadingGames = false
             // With no network, what is on the page stays there.
-            if (found != Games.Unreachable || gameRows.isEmpty()) showGames(found) else render()
+            if (found is Games.Found || gameRows.isEmpty()) {
+                archive = found
+                gameRows = (found as? Games.Found)?.games.orEmpty().map { buildRow(it.app, it.build) }
+            }
+            render()
             if (found == Games.Unreachable) sayLoadFailed(Section.GAMES, R.string.games_load_failed)
             resumeAwaiting()
         }
-    }
-
-    private fun showGames(found: Games) {
-        archive = found
-        gameRows = (found as? Games.Found)?.games.orEmpty().map { buildRow(it.app, it.build) }
-        signInProblem = if (found == Games.Refused) R.string.connect_refused else null
-        render()
     }
 
     /** An empty page says it itself; over a full one it takes a toast. */
@@ -348,9 +369,35 @@ class StoreListActivity : AppCompatActivity() {
         if (section == where && rows.isNotEmpty()) Toast.makeText(this, words, Toast.LENGTH_LONG).show()
     }
 
-    // ---- signing in to the game archive ----
+    // ---- signing in ----
+
+    private fun letIn(who: Person) {
+        val wasOut = person == null
+        Account.keep(this, who)
+        person = who
+        signInProblem = null
+        if (wasOut) loadCatalog() else render()
+    }
+
+    /** Takes everything off the page but the way to sign in, with [problem] as the reason. */
+    private fun shut(problem: Int?) {
+        catalogJob?.cancel()
+        nexusJob?.cancel()
+        loadingApps = false
+        loadingGames = false
+        Account.forget(this)
+        person = null
+        appRows = emptyList()
+        gameRows = emptyList()
+        archive = null
+        awaitingPermission = emptyList()
+        signInProblem = problem
+        header.clearSearch()
+        render()
+    }
 
     private fun signIn() {
+        if (signingIn) return
         val page = runCatching { Nexus.begin(this) }.getOrNull()
         signInProblem = if (page == null) R.string.connect_not_kept else null
         render()
@@ -361,54 +408,34 @@ class StoreListActivity : AppCompatActivity() {
     private fun finishSignIn(intent: Intent) {
         val link = intent.data ?: return
         if (signingIn || !Nexus.answers(this, link)) return
-        gamesJob?.cancel()
+        nexusJob?.cancel()
         loadingGames = false
         signingIn = true
         signInProblem = null
-        section = Section.GAMES
         render()
-        gamesJob = scope.launch {
+        nexusJob = scope.launch {
             // The code works once, so its answer is kept even if this screen goes away meanwhile.
             val result = withContext(NonCancellable + Dispatchers.IO) { Nexus.finish(applicationContext, link) }
             signingIn = false
-            if (result == Nexus.SignIn.DONE) {
-                if (archive !is Games.Found) archive = null
-                loadGames()
-                return@launch
-            }
-            if (archive !is Games.Found) archive = Games.NoKey
             signInProblem = when (result) {
+                Nexus.SignIn.DONE -> null
                 Nexus.SignIn.OFFLINE -> R.string.connect_offline
                 Nexus.SignIn.NOT_KEPT -> R.string.connect_not_kept
-                else -> R.string.connect_expired
+                Nexus.SignIn.EXPIRED -> R.string.connect_expired
             }
-            render()
+            if (result == Nexus.SignIn.DONE) loadFromNexus() else render()
         }
     }
 
     private fun signOut() {
         val key = GameKey.read(this)
         GameKey.forget(this)
-        Nexus.dropToken()
+        shut(problem = null)
         if (key == null) return
         scope.launch {
             val told = withContext(NonCancellable + Dispatchers.IO) { Nexus.leave(key) }
-            if (!told) Toast.makeText(applicationContext, R.string.disconnect_offline, Toast.LENGTH_LONG).show()
+            if (!told) Toast.makeText(applicationContext, R.string.sign_out_offline, Toast.LENGTH_LONG).show()
         }
-    }
-
-    private fun askDisconnect() {
-        AlertDialog.Builder(this)
-            .setTitle(R.string.disconnect_title)
-            .setMessage(R.string.disconnect_message)
-            .setNegativeButton(R.string.cancel, null)
-            .setPositiveButton(R.string.disconnect_confirm) { _, _ ->
-                gamesJob?.cancel()
-                loadingGames = false
-                signOut()
-                showGames(Games.NoKey)
-            }
-            .show()
     }
 
     private fun choose(next: Section) {
@@ -444,8 +471,8 @@ class StoreListActivity : AppCompatActivity() {
 
     private fun render() {
         fun live(rows: List<AppRowState>) = rows.map { row -> installStates[row.app.slug]?.let { row.copy(install = it) } ?: row }
+        showGate()
         val all = live(rows)
-        val needsKey = section == Section.GAMES && (archive == Games.NoKey || archive == Games.Refused)
         showSections(animate = true)
         header.setState(section, filter, all.count { it.hasUpdate }, animate = true)
         // A running group may hold apps and games, so its progress is the same on both sides.
@@ -458,12 +485,25 @@ class StoreListActivity : AppCompatActivity() {
             .sortedByDescending { it.hasUpdate }
         apps.submitList(visible)
         // The first load shows grey cards instead of the spinner.
-        binding.swipeRefresh.isRefreshing = isLoading && (rows.isNotEmpty() || needsKey)
-        val firstLoad = isLoading && rows.isEmpty() && !needsKey
+        binding.swipeRefresh.isRefreshing = isLoading && rows.isNotEmpty()
+        val firstLoad = isLoading && rows.isEmpty()
         loading.show(firstLoad)
-        connect.submit(if (needsKey) ConnectAdapter.State(signInProblem, signingIn) else null)
-        disconnect.show(section == Section.GAMES && archive is Games.Found && query.isBlank())
-        message.submit(if (visible.isNotEmpty() || firstLoad || needsKey) null else emptyWords())
+        message.submit(if (person == null || visible.isNotEmpty() || firstLoad) null else emptyWords())
+    }
+
+    /** With nobody signed in, the way to sign in takes the place of everything but the title row. */
+    private fun showGate() {
+        header.setPerson(person)
+        binding.panel.isVisible = person != null
+        binding.sections.isVisible = person != null
+        binding.gate.root.isVisible = person == null
+        if (person != null) return
+        val busy = signingIn || loadingGames
+        binding.gate.gateSignIn.setText(if (busy) R.string.signing_in else R.string.sign_in)
+        binding.gate.gateSignIn.isEnabled = !busy
+        val problem = signInProblem.takeUnless { busy }
+        binding.gate.gateProblem.isVisible = problem != null
+        problem?.let(binding.gate.gateProblem::setText)
     }
 
     /** Why there is nothing on the page. */

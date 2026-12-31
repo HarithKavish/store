@@ -12,7 +12,7 @@ import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** GitHub sends a download on to a storage server, which must never see the archive's key. */
+/** Nexus sends a download on to a storage server, which must never see this phone's key. */
 class HttpTest {
 
     /** Answers every request with [answer], and keeps the headers it was sent. */
@@ -44,10 +44,10 @@ class HttpTest {
     @Test
     fun `the key stays with the server it is for`() {
         val storage = server { "HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nhi" }
-        val github = server { to(storage.url) }
-        val body = Http.openWith(github.url, key).inputStream.bufferedReader().readText()
+        val nexus = server { to(storage.url) }
+        val body = Http.openWith(nexus.url, key).inputStream.bufferedReader().readText()
         assertEquals("hi", body)
-        assertTrue("GitHub needs the key", "Bearer secret" in github.requests.single())
+        assertTrue("Nexus needs the key", "Bearer secret" in nexus.requests.single())
         assertFalse("the storage server was given the key", "secret" in storage.requests.single())
     }
 

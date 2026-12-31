@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- All there is to Store until somebody signs in. Scrolls only where the words do not fit. -->
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:fillViewport="true"
+    android:scrollbars="none">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center"
+        android:orientation="vertical"
+        android:paddingStart="32dp"
+        android:paddingTop="16dp"
+        android:paddingEnd="32dp"
+        android:paddingBottom="48dp">
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:accessibilityHeading="true"
+            android:breakStrategy="balanced"
+            android:fontFamily="sans-serif-medium"
+            android:gravity="center"
+            android:letterSpacing="-0.01"
+            android:lineSpacingMultiplier="1.15"
+            android:text="@string/gate_title"
+            android:textColor="?attr/storeText"
+            android:textSize="24sp" />
+
+        <TextView
+            android:id="@+id/gateProblem"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="14dp"
+            android:accessibilityLiveRegion="polite"
+            android:gravity="center"
+            android:lineSpacingMultiplier="1.2"
+            android:textColor="?attr/storeTextMuted"
+            android:textSize="15sp"
+            android:visibility="gone"
+            tools:text="@string/connect_refused"
+            tools:visibility="visible" />
+
+        <Button
+            android:id="@+id/gateSignIn"
+            style="?android:attr/borderlessButtonStyle"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="28dp"
+            android:background="@drawable/bg_primary"
+            android:fontFamily="sans-serif-medium"
+            android:minWidth="200dp"
+            android:minHeight="52dp"
+            android:paddingStart="28dp"
+            android:paddingEnd="28dp"
+            android:text="@string/sign_in"
+            android:textAllCaps="false"
+            android:textColor="?attr/storeOnUpdate"
+            android:textSize="16sp" />
+    </LinearLayout>
+</ScrollView>
