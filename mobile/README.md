@@ -24,21 +24,24 @@ app in the ecosystem.
   catalogue entry (`slug: "store"`, `package_name: com.harithkavish.store`)
   goes through the identical path — that's what makes self-update fall out for
   free.
+- **Nothing without signing in.** Until somebody has signed in, Store shows the title row and "Sign
+  into Nexus for Nexus Android App Store", and loads neither apps nor games. That also covers
+  updates of Store itself; the website still has every app. The circle in the corner is whoever is
+  signed in (picture, else initial, else empty), and tapping it offers to sign in or out. The gate
+  is in this app only: the catalogue and the APKs on the website are public.
+  - Anybody with a HarithKavish Account may sign in. `Nexus` opens `connect.harithkavish.com` in the
+    browser; what is allowed there comes back as a one-time code, which Store trades for its own
+    key. The answer opens the released app only, so a debug build cannot sign in. Store is listed on
+    the person's Nexus page and can be stopped there, which signs this phone out.
+  - `GameKey` keeps that key sealed with the phone's own keystore, and `Account` keeps the name and
+    picture address, so Store still opens without a network. No key is in this repository or the APK.
 - **Games** (`games/`, the second half of the bar at the bottom) come from a private repository,
-  `HarithKavish/game-archive`, not from this public catalogue: they are other makers' work, for
-  the owner's own phones.
-  - `GameArchive` reads its `catalog.json` and its GitHub releases, one release per version of a
-    game, tagged `<slug>-v<version name>-<version code>`. That repository's README says how to
-    publish one. Nothing here changes when a game is added.
-  - `Nexus` is how a phone is allowed to. "Sign in with Nexus" opens `connect.harithkavish.com`
-    in the browser; what is allowed there comes back as a one-time code, which Store trades for
-    its own key. The answer opens the released app only, so a debug build cannot sign in. That key gets GitHub tokens for that one repository, read-only, an hour each.
-    Store is listed on the Nexus page like any agent, and can be stopped there. What Store may ask
-    for is written in Nexus (`service/src/apps.js`), not here.
-  - `GameKey` keeps that key sealed with the phone's own keystore. No key is in this repository or
-    in the APK.
-  - `Http` follows GitHub's redirects by hand, so the token never goes to the storage server a
-    download comes from.
+  `HarithKavish/game-archive`, not from this public catalogue. Store never reads it: `GameArchive`
+  asks Nexus (`service/src/games.js` there), which passes on the list, icons and downloads the
+  person signed in may have. The archive's README says how to publish a game, and which ones
+  others see. Nothing here changes when a game is added.
+  - `Http` sends the key to Nexus's own game addresses only. It follows redirects by hand, so the
+    key never goes to the storage server a download comes from.
   - Updates go by Android's version code, since other makers' version names need not be SemVer.
 - The page itself stays still: title, search and filter, then the apps in a rounded panel that
   scrolls inside (beside them when the phone is sideways). Tapping a card opens it in place

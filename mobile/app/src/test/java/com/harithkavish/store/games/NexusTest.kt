@@ -2,23 +2,18 @@ package com.harithkavish.store.games
 
 import android.app.Application
 import android.net.Uri
-import android.os.SystemClock
 import androidx.test.core.app.ApplicationProvider
-import java.io.IOException
-import java.time.Duration
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
-import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import org.robolectric.shadows.ShadowSystemClock
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
@@ -26,21 +21,18 @@ class NexusTest {
 
     private val app = ApplicationProvider.getApplicationContext<Application>()
     private val nexus = FakeNexus()
-    private val real = Triple(GameKey.box, Nexus.send, GameArchive.reader)
+    private val real = GameKey.box to Nexus.send
 
     @Before
     fun setUp() {
         GameKey.box = ReversingBox
         Nexus.send = nexus::answer
-        Nexus.dropToken()
     }
 
     @After
     fun tearDown() {
         GameKey.box = real.first
         Nexus.send = real.second
-        GameArchive.reader = real.third
-        Nexus.dropToken()
     }
 
     private fun signIn() = nexus.allow(Nexus.begin(app)).let { Nexus.finish(app, it) }
@@ -65,7 +57,7 @@ class NexusTest {
         assertEquals(Nexus.SignIn.DONE, Nexus.finish(app, link))
         assertEquals("nx_0", GameKey.read(app))
         assertFalse("the same link again", Nexus.answers(app, link))
-        assertEquals("ghs_1", Nexus.token(app))
+        assertEquals(Standing.Known(Person("Asha", null)), Nexus.standing(app))
     }
 
     @Test
@@ -109,45 +101,47 @@ class NexusTest {
     }
 
     @Test
-    fun `one GitHub token serves until it is nearly over`() {
+    fun `says who is signed in, and takes only a secure picture`() {
+        assertEquals(Standing.Out, Nexus.standing(app))
         signIn()
-        assertEquals("ghs_1", Nexus.token(app))
-        ShadowSystemClock.advanceBy(Duration.ofMinutes(49))
-        assertEquals("ghs_1", Nexus.token(app))
-        ShadowSystemClock.advanceBy(Duration.ofMinutes(2))
-        assertEquals("ghs_2", Nexus.token(app))
-        signIn()
-        assertEquals("a new sign-in used the old one's token", "ghs_3", Nexus.token(app))
-        assertTrue(SystemClock.elapsedRealtime() > 0)
+        nexus.person = """{"name":"Asha","picture":"https://pictures.example/a.jpg"}"""
+        assertEquals(Standing.Known(Person("Asha", "https://pictures.example/a.jpg")), Nexus.standing(app))
+        nexus.person = """{"name":"Asha","picture":"http://pictures.example/a.jpg"}"""
+        assertEquals(Standing.Known(Person("Asha", null)), Nexus.standing(app))
     }
 
     @Test
     fun `a no from Nexus is a refusal, and anything else is not`() {
         signIn()
         nexus.inTheWay = true
-        assertFalse(assertThrows(IOException::class.java) { Nexus.token(app) } is RefusedException)
+        assertEquals(Standing.Unreachable, Nexus.standing(app))
         nexus.inTheWay = false
+        nexus.online = false
+        assertEquals(Standing.Unreachable, Nexus.standing(app))
+        nexus.online = true
+        nexus.person = null
+        assertEquals("a key that says nobody", Standing.Out, Nexus.standing(app))
         nexus.keys.clear()
-        assertThrows(RefusedException::class.java) { Nexus.token(app) }
+        assertEquals(Standing.Out, Nexus.standing(app))
     }
 
     @Test
-    fun `the archive gets a new token when GitHub turns one down, and gives up after that`() = runBlocking {
-        assertEquals(Games.NoKey, GameArchive.fetch(app))
-        signIn()
-        val tried = mutableListOf<String>()
-        GameArchive.reader = { url, token ->
-            tried += token
-            if (token == "ghs_1") throw RefusedException()
-            if ("catalog.json" in url) """{"games":[]}""" else "[]"
-        }
-        assertEquals(Games.Found(emptyList()), GameArchive.fetch(app))
-        assertEquals(listOf("ghs_1", "ghs_2", "ghs_2"), tried)
-
-        GameArchive.reader = { _, _ -> throw RefusedException() }
+    fun `the games come from Nexus, or a reason why not`() = runBlocking {
         assertEquals(Games.Refused, GameArchive.fetch(app))
-        assertEquals("asked for more than one more", 3, nexus.tokens)
-        nexus.online = false
+        signIn()
+        assertEquals(listOf("Pop Game"), (GameArchive.fetch(app) as Games.Found).games.map { it.app.name })
+        nexus.gamesDown = true
         assertEquals(Games.Unreachable, GameArchive.fetch(app))
+        nexus.gamesDown = false
+        nexus.keys.clear()
+        assertEquals(Games.Refused, GameArchive.fetch(app))
+    }
+
+    @Test
+    fun `who is signed in is kept, but counts for nothing without a key`() {
+        nexus.signedIn()
+        assertEquals("Asha", Account.read(app)!!.name)
+        GameKey.forget(app)
+        assertNull(Account.read(app))
     }
 }
