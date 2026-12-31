@@ -12,9 +12,8 @@ import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
 /**
- * The GitHub key that opens the game archive: read-only, and for that one repository. It is
- * stored sealed with a key that never leaves the phone's own keystore, and never leaves the
- * phone in a backup (allowBackup is off).
+ * The key [Nexus] knows this phone by. It is stored sealed with a key that never leaves the
+ * phone's own keystore, and never leaves the phone in a backup (allowBackup is off).
  */
 object GameKey {
 
@@ -27,26 +26,22 @@ object GameKey {
     internal var box: Box = KeystoreBox
 
     private const val SEALED = "sealed"
+    /** The secret of a sign-in under way. The browser may take long enough for Store to be ended. */
+    internal const val PENDING = "pending"
 
     private fun prefs(context: Context) = context.getSharedPreferences("game_archive", Context.MODE_PRIVATE)
 
     /** Null when there is none, or when the phone can no longer unseal it (a restored phone, say). */
-    fun read(context: Context): String? =
-        prefs(context).getString(SEALED, null)?.let { runCatching { box.unseal(it) }.getOrNull() }
+    fun read(context: Context, what: String = SEALED): String? =
+        prefs(context).getString(what, null)?.let { runCatching { box.unseal(it) }.getOrNull() }
 
     /** Throws when the phone's keystore does not work. */
-    fun keep(context: Context, key: String) {
+    fun keep(context: Context, key: String, what: String = SEALED) {
         val sealed = box.seal(key)
-        prefs(context).edit { putString(SEALED, sealed) }
+        prefs(context).edit { putString(what, sealed) }
     }
 
-    fun forget(context: Context) = prefs(context).edit { remove(SEALED) }
-
-    /**
-     * The key in what was copied, or null. Only GitHub's fine-grained kind: the older kind
-     * ("ghp_…") cannot be limited to one repository.
-     */
-    fun find(copied: CharSequence?): String? = copied?.let { Regex("github_pat_[A-Za-z0-9_]{20,}").find(it)?.value }
+    fun forget(context: Context, what: String = SEALED) = prefs(context).edit { remove(what) }
 
     private object KeystoreBox : Box {
         private const val STORE = "AndroidKeyStore"

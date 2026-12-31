@@ -16,9 +16,9 @@ import org.json.JSONObject
 /** What asking the game archive came to. */
 sealed interface Games {
     data class Found(val games: List<Game>) : Games
-    /** This phone has no key to the archive yet. */
+    /** Nobody has signed in on this phone yet. */
     data object NoKey : Games
-    /** GitHub turned the key down: wrong, expired, deleted, or not for the archive. */
+    /** Nexus or GitHub turned Store away: stopped, removed, or not allowed the archive. */
     data object Refused : Games
     data object Unreachable : Games
 }
@@ -30,40 +30,35 @@ data class Game(val app: CatalogApp, val build: BuildManifest?)
  * The owner's private games repository, HarithKavish/game-archive. Its catalog.json says which
  * games there are, and each version of a game is a GitHub release with the APK attached, tagged
  * `<slug>-v<version name>-<version code>`. The repository is private, so everything is read
- * through GitHub's API with the key in [GameKey].
+ * through GitHub's API with a token from [Nexus].
  */
 object GameArchive {
 
-    const val API = "https://api.github.com/repos/HarithKavish/game-archive/"
-
-    /**
-     * GitHub's page for making the key, filled in: one owner, read-only, a year. GitHub offers
-     * no way to choose the repository in the link, so the card tells the reader to.
-     */
-    const val KEY_PAGE = "https://github.com/settings/personal-access-tokens/new" +
-        "?name=Store+games&description=Lets+the+Store+app+read+game-archive" +
-        "&target_name=HarithKavish&expires_in=366&contents=read"
+    const val REPOSITORY = "HarithKavish/game-archive"
+    const val API = "https://api.github.com/repos/$REPOSITORY/"
 
     /** Replaced by tests, which must not reach GitHub. */
-    internal var reader: (url: String, key: String) -> String = ::get
+    internal var reader: (url: String, token: String) -> String = ::get
 
     private const val PER_PAGE = 100
     private const val MAX_PAGES = 10
 
-    /** Whether [url] is read with the key. Nothing else is ever sent it. */
+    /** Whether [url] is read with the token. Nothing else is ever sent it. */
     fun owns(url: String): Boolean = url.startsWith(API)
 
-    internal fun headers(url: String, key: String?): Map<String, String> = buildMap {
+    internal fun headers(url: String, token: String?): Map<String, String> = buildMap {
         // The file itself, instead of GitHub's description of it.
         put("Accept", if ("/releases/assets/" in url) "application/octet-stream" else "application/vnd.github.raw+json")
         put("X-GitHub-Api-Version", "2022-11-28")
-        if (key != null) put("Authorization", "Bearer $key")
+        if (token != null) put("Authorization", "Bearer $token")
     }
 
-    /** Reads the archive with [key], or with this phone's own. */
-    suspend fun fetch(context: Context, key: String? = null): Games = withContext(Dispatchers.IO) {
-        val used = key ?: GameKey.read(context) ?: return@withContext Games.NoKey
-        read { url -> reader(url, used) }
+    suspend fun fetch(context: Context): Games = withContext(Dispatchers.IO) {
+        if (GameKey.read(context) == null) return@withContext Games.NoKey
+        fun attempt() = read { url -> reader(url, Nexus.token(context) ?: throw RefusedException()) }
+        val first = attempt()
+        // The token may have ended early. A new one settles whether that was it.
+        if (first == Games.Refused && Nexus.dropToken()) attempt() else first
     }
 
     internal fun read(get: (String) -> String): Games = try {
@@ -83,8 +78,8 @@ object GameArchive {
         Games.Unreachable
     }
 
-    private fun get(url: String, key: String): String {
-        val connection = Http.openWith(url, headers(url, key)) {
+    private fun get(url: String, token: String): String {
+        val connection = Http.openWith(url, headers(url, token)) {
             connectTimeout = 10_000
             readTimeout = 10_000
         }
@@ -98,7 +93,7 @@ object GameArchive {
         }
     }
 
-    /** GitHub answers 404, not 403, for a private repository the key does not cover. */
+    /** GitHub answers 404, not 403, for a private repository the token does not cover. */
     internal fun isRefusal(code: Int, requestsLeft: String?): Boolean =
         code == 401 || code == 404 || (code == 403 && requestsLeft != "0")
 
@@ -149,6 +144,4 @@ object GameArchive {
             versionCode = match.groupValues[2].toLongOrNull() ?: return null
         )
     }
-
-    private class RefusedException : IOException()
 }

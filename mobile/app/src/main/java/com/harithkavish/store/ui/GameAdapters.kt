@@ -7,17 +7,16 @@ import com.harithkavish.store.R
 /** The two halves of Store. */
 enum class Section { APPS, GAMES }
 
-/** Asks for the key to the private game archive, when this phone has none that works. */
-class ConnectAdapter(private val onMakeKey: () -> Unit, private val onPasteKey: () -> Unit) : SingleAdapter(R.layout.item_connect) {
+/** Asks to sign in, when this phone cannot read the private game archive. */
+class ConnectAdapter(private val onSignIn: () -> Unit) : SingleAdapter(R.layout.item_connect) {
 
-    /** [problem] is a string to show in place of nothing; [busy] while a pasted key is being tried. */
+    /** [problem] is a string to show in place of nothing; [busy] while a sign-in is being finished. */
     data class State(val problem: Int?, val busy: Boolean)
 
     private var state = State(null, false)
 
     override fun onCreate(view: View) {
-        view.findViewById<View>(R.id.connectMake).setOnClickListener { onMakeKey() }
-        view.findViewById<View>(R.id.connectPaste).setOnClickListener { if (!state.busy) onPasteKey() }
+        view.findViewById<View>(R.id.connectSignIn).setOnClickListener { if (!state.busy) onSignIn() }
     }
 
     fun submit(next: State?) {
@@ -29,8 +28,8 @@ class ConnectAdapter(private val onMakeKey: () -> Unit, private val onPasteKey: 
         val problem = view.findViewById<TextView>(R.id.connectProblem)
         problem.visibility = if (state.problem == null) View.GONE else View.VISIBLE
         state.problem?.let(problem::setText)
-        view.findViewById<TextView>(R.id.connectPaste).run {
-            setText(if (state.busy) R.string.connect_checking else R.string.connect_paste)
+        view.findViewById<TextView>(R.id.connectSignIn).run {
+            setText(if (state.busy) R.string.connect_busy else R.string.connect_sign_in)
             isEnabled = !state.busy
         }
     }

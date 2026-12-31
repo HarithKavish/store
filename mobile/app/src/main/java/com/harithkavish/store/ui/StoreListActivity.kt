@@ -2,7 +2,6 @@ package com.harithkavish.store.ui
 
 import android.app.UiModeManager
 import android.content.ActivityNotFoundException
-import android.content.ClipboardManager
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
@@ -28,6 +27,7 @@ import com.harithkavish.store.databinding.ActivityStoreListBinding
 import com.harithkavish.store.games.GameArchive
 import com.harithkavish.store.games.GameKey
 import com.harithkavish.store.games.Games
+import com.harithkavish.store.games.Nexus
 import com.harithkavish.store.installed.InstalledAppsResolver
 import com.harithkavish.store.update.ApkInstaller
 import com.harithkavish.store.update.BatchProgress
@@ -40,11 +40,13 @@ import java.util.function.Consumer
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class StoreListActivity : AppCompatActivity() {
 
@@ -73,9 +75,9 @@ class StoreListActivity : AppCompatActivity() {
     /** What the last look at the game archive came to; null before the first. */
     private var archive: Games? = null
     private var gamesJob: Job? = null
-    /** What went wrong with the key last pasted. */
-    private var keyProblem: Int? = null
-    private var checkingKey = false
+    /** What went wrong with the last sign-in. */
+    private var signInProblem: Int? = null
+    private var signingIn = false
     /** Installs under way, by slug; merged into the rows when they are drawn. */
     private var installStates: Map<String, InstallState> = emptyMap()
     private var query: String = ""
@@ -122,7 +124,7 @@ class StoreListActivity : AppCompatActivity() {
         loading = LoadingAdapter()
         apps = AppAdapter(icons, packageName, ::onRowAction, ::openLink)
         message = MessageAdapter()
-        connect = ConnectAdapter(onMakeKey = { openLink(AppLink("GitHub", GameArchive.KEY_PAGE)) }, onPasteKey = ::pasteKey)
+        connect = ConnectAdapter(::signIn)
         disconnect = DisconnectAdapter(::askDisconnect)
         savedInstanceState?.getStringArrayList(STATE_EXPANDED)?.let { apps.expanded += it }
         awaitingPermission = savedInstanceState?.getStringArrayList(STATE_AWAITING).orEmpty()
@@ -179,7 +181,14 @@ class StoreListActivity : AppCompatActivity() {
             }
         }
 
+        // A restarted screen still holds the link it was first opened with.
+        if (savedInstanceState == null) finishSignIn(intent)
         load()
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        finishSignIn(intent)
     }
 
     override fun onResume() {
@@ -312,8 +321,8 @@ class StoreListActivity : AppCompatActivity() {
     }
 
     private fun loadGames() {
-        // A pasted key being tried loads the games itself.
-        if (checkingKey) return
+        // Finishing a sign-in loads the games itself.
+        if (signingIn) return
         gamesJob?.cancel()
         loadingGames = true
         render()
@@ -330,7 +339,7 @@ class StoreListActivity : AppCompatActivity() {
     private fun showGames(found: Games) {
         archive = found
         gameRows = (found as? Games.Found)?.games.orEmpty().map { buildRow(it.app, it.build) }
-        keyProblem = if (found == Games.Refused) R.string.connect_expired else null
+        signInProblem = if (found == Games.Refused) R.string.connect_refused else null
         render()
     }
 
@@ -339,36 +348,52 @@ class StoreListActivity : AppCompatActivity() {
         if (section == where && rows.isNotEmpty()) Toast.makeText(this, words, Toast.LENGTH_LONG).show()
     }
 
-    // ---- the key to the game archive ----
+    // ---- signing in to the game archive ----
 
-    private fun pasteKey() {
-        val clipboard = getSystemService(ClipboardManager::class.java)
-        val key = GameKey.find(clipboard.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(this))
-        if (key == null) {
-            keyProblem = R.string.connect_nothing_copied
-            render()
-            return
-        }
+    private fun signIn() {
+        val page = runCatching { Nexus.begin(this) }.getOrNull()
+        signInProblem = if (page == null) R.string.connect_not_kept else null
+        render()
+        if (page != null) openLink(AppLink("Nexus", page.toString()))
+    }
+
+    /** Back from the browser, if [intent] is the answer to a sign-in started here. */
+    private fun finishSignIn(intent: Intent) {
+        val link = intent.data ?: return
+        if (signingIn || !Nexus.answers(this, link)) return
         gamesJob?.cancel()
         loadingGames = false
-        checkingKey = true
-        keyProblem = null
+        signingIn = true
+        signInProblem = null
+        section = Section.GAMES
         render()
         gamesJob = scope.launch {
-            val found = GameArchive.fetch(this@StoreListActivity, key)
-            checkingKey = false
-            if (found is Games.Found && runCatching { GameKey.keep(this@StoreListActivity, key) }.isSuccess) {
-                // Nothing else on the phone needs to read it.
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) clipboard.clearPrimaryClip()
-                showGames(found)
-            } else {
-                keyProblem = when (found) {
-                    is Games.Found -> R.string.connect_not_kept
-                    Games.Unreachable -> R.string.connect_offline
-                    else -> R.string.connect_refused
-                }
-                render()
+            // The code works once, so its answer is kept even if this screen goes away meanwhile.
+            val result = withContext(NonCancellable + Dispatchers.IO) { Nexus.finish(applicationContext, link) }
+            signingIn = false
+            if (result == Nexus.SignIn.DONE) {
+                if (archive !is Games.Found) archive = null
+                loadGames()
+                return@launch
             }
+            if (archive !is Games.Found) archive = Games.NoKey
+            signInProblem = when (result) {
+                Nexus.SignIn.OFFLINE -> R.string.connect_offline
+                Nexus.SignIn.NOT_KEPT -> R.string.connect_not_kept
+                else -> R.string.connect_expired
+            }
+            render()
+        }
+    }
+
+    private fun signOut() {
+        val key = GameKey.read(this)
+        GameKey.forget(this)
+        Nexus.dropToken()
+        if (key == null) return
+        scope.launch {
+            val told = withContext(NonCancellable + Dispatchers.IO) { Nexus.leave(key) }
+            if (!told) Toast.makeText(applicationContext, R.string.disconnect_offline, Toast.LENGTH_LONG).show()
         }
     }
 
@@ -380,7 +405,7 @@ class StoreListActivity : AppCompatActivity() {
             .setPositiveButton(R.string.disconnect_confirm) { _, _ ->
                 gamesJob?.cancel()
                 loadingGames = false
-                GameKey.forget(this)
+                signOut()
                 showGames(Games.NoKey)
             }
             .show()
@@ -436,7 +461,7 @@ class StoreListActivity : AppCompatActivity() {
         binding.swipeRefresh.isRefreshing = isLoading && (rows.isNotEmpty() || needsKey)
         val firstLoad = isLoading && rows.isEmpty() && !needsKey
         loading.show(firstLoad)
-        connect.submit(if (needsKey) ConnectAdapter.State(keyProblem, checkingKey) else null)
+        connect.submit(if (needsKey) ConnectAdapter.State(signInProblem, signingIn) else null)
         disconnect.show(section == Section.GAMES && archive is Games.Found && query.isBlank())
         message.submit(if (visible.isNotEmpty() || firstLoad || needsKey) null else emptyWords())
     }

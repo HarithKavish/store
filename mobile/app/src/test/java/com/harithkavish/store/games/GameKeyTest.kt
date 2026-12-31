@@ -18,19 +18,11 @@ class GameKeyTest {
 
     private val context = ApplicationProvider.getApplicationContext<Application>()
     private val real = GameKey.box
-    private val key = "github_pat_" + "a1B2_".repeat(8)
+    private val key = "nx_" + "a1B2_".repeat(8)
 
     @After
     fun tearDown() {
         GameKey.box = real
-    }
-
-    @Test
-    fun `finds the key in what was copied, and takes no other kind`() {
-        assertEquals(key, GameKey.find(" $key\n"))
-        assertNull(GameKey.find("ghp_" + "a".repeat(36)))
-        assertNull(GameKey.find("github_pat_short"))
-        assertNull(GameKey.find(null))
     }
 
     @Test

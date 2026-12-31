@@ -30,10 +30,14 @@ app in the ecosystem.
   - `GameArchive` reads its `catalog.json` and its GitHub releases, one release per version of a
     game, tagged `<slug>-v<version name>-<version code>`. That repository's README says how to
     publish one. Nothing here changes when a game is added.
-  - `GameKey` holds the GitHub key that allows it: fine-grained, read-only, that one repository.
-    Each phone is given it once and keeps it sealed with its own keystore. No key is in this
-    repository or in the APK.
-  - `Http` follows GitHub's redirects by hand, so the key never goes to the storage server a
+  - `Nexus` is how a phone is allowed to. "Sign in with Nexus" opens `connect.harithkavish.com`
+    in the browser; what is allowed there comes back as a one-time code, which Store trades for
+    its own key. The answer opens the released app only, so a debug build cannot sign in. That key gets GitHub tokens for that one repository, read-only, an hour each.
+    Store is listed on the Nexus page like any agent, and can be stopped there. What Store may ask
+    for is written in Nexus (`service/src/apps.js`), not here.
+  - `GameKey` keeps that key sealed with the phone's own keystore. No key is in this repository or
+    in the APK.
+  - `Http` follows GitHub's redirects by hand, so the token never goes to the storage server a
     download comes from.
   - Updates go by Android's version code, since other makers' version names need not be SemVer.
 - The page itself stays still: title, search and filter, then the apps in a rounded panel that
