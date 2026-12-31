@@ -2,6 +2,10 @@
 <resources>
     <string name="app_name">Store</string>
     <string name="search_hint">Search apps</string>
+    <string name="search_hint_games">Search games</string>
+    <string name="section_apps">Apps</string>
+    <string name="section_games">Games</string>
+    <string name="section_updates">%1$s · %2$d</string>
     <string name="search_clear">Clear search</string>
     <string name="loading">Loading apps</string>
 
@@ -67,6 +71,26 @@
     <string name="empty_search">No apps match that search.</string>
     <string name="empty_updates">Everything is up to date.</string>
     <string name="empty_installed">No apps installed yet.</string>
+    <string name="games_load_failed">Couldn\'t load the games. Pull down to try again.</string>
+    <string name="empty_search_games">No games match that search.</string>
+    <string name="empty_installed_games">No games installed yet.</string>
+    <string name="empty_games">There are no games in the archive yet.</string>
+
+    <!-- The Games tab before this phone can read the private archive. -->
+    <string name="connect_title">Connect your game archive</string>
+    <string name="connect_steps">Your games are in a private place on GitHub, so this phone needs a key once.\n\n1. Make the key. Under Repository access, choose Only select repositories, then game-archive.\n2. Copy it, come back here and paste it.</string>
+    <string name="connect_make">Make the key on GitHub</string>
+    <string name="connect_paste">Paste the key</string>
+    <string name="connect_checking">Checking…</string>
+    <string name="connect_nothing_copied">There is no GitHub key to paste. Copy the one that starts with github_pat_, then try again.</string>
+    <string name="connect_refused">That key does not open the archive. Make sure game-archive is the chosen repository.</string>
+    <string name="connect_expired">The key on this phone stopped working. It may have expired. Make a new one.</string>
+    <string name="connect_offline">Couldn\'t reach GitHub to check the key. Try again.</string>
+    <string name="connect_not_kept">This phone couldn\'t store the key safely, so it was not kept.</string>
+    <string name="disconnect">Disconnect the archive</string>
+    <string name="disconnect_title">Disconnect the archive?</string>
+    <string name="disconnect_message">Store forgets the key on this phone. Installed games stay. The key itself still works until you delete it on GitHub.</string>
+    <string name="disconnect_confirm">Disconnect</string>
     <string name="install_permission_title">Let Store install apps</string>
     <string name="install_permission_message">Turn on \"Allow from this source\" on the next screen, then come back. The install starts by itself. Android asks for this only once.</string>
     <string name="open_settings">Continue</string>

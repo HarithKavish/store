@@ -7,16 +7,33 @@
     android:baselineAligned="false"
     android:orientation="horizontal">
 
-    <ScrollView
+    <LinearLayout
         android:layout_width="0dp"
         android:layout_height="match_parent"
         android:layout_weight="2"
-        android:scrollbars="none">
+        android:orientation="vertical">
 
-        <include
-            android:id="@+id/header"
-            layout="@layout/item_header" />
-    </ScrollView>
+        <ScrollView
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:scrollbars="none">
+
+            <include
+                android:id="@+id/header"
+                layout="@layout/item_header" />
+        </ScrollView>
+
+        <!-- Apps and Games. -->
+        <com.harithkavish.store.ui.SegmentedControl
+            android:id="@+id/sections"
+            android:layout_width="match_parent"
+            android:layout_height="52dp"
+            android:layout_marginStart="16dp"
+            android:layout_marginTop="8dp"
+            android:layout_marginEnd="16dp"
+            android:layout_marginBottom="16dp" />
+    </LinearLayout>
 
     <!-- Clipped to its rounded corners in code; only the list inside it scrolls. -->
     <FrameLayout

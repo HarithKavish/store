@@ -34,6 +34,16 @@ class AppRowStateTest {
         assertEquals(AppStatus.NOT_INSTALLED, AppRowState(app, manifest, installedVersion = null).status)
     }
 
+    /** Bubble Shooter calls itself 1.5.3.20: four parts, which SemVer cannot order. */
+    @Test
+    fun `goes by Android's own version numbers where both are known`() {
+        val published = manifest.copy(version = "1.5.3.21", versionCode = 161)
+        assertTrue(AppRowState(app, published, "1.5.3.20", installedCode = 160).hasUpdate)
+        assertFalse(AppRowState(app, published, "1.5.3.21", installedCode = 161).hasUpdate)
+        // A newer copy than the published one is never "updated" to it, whatever it is called.
+        assertFalse(AppRowState(app, published.copy(version = "9.0.0"), "1.0.0", installedCode = 200).hasUpdate)
+    }
+
     @Test
     fun `install request carries what the installer needs`() {
         val request = AppRowState(app, manifest, installedVersion = "0.1.0").installRequest()!!

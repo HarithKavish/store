@@ -38,5 +38,7 @@ data class BuildManifest(
     /** Null when the manifest carries no usable download link. */
     val apkUrl: String?,
     val sizeBytes: Long,
-    val releaseNotes: String?
+    val releaseNotes: String?,
+    /** Android's own version number, where the source gives it (the game archive does). */
+    val versionCode: Long? = null
 )

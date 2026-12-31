@@ -24,6 +24,18 @@ app in the ecosystem.
   catalogue entry (`slug: "store"`, `package_name: com.harithkavish.store`)
   goes through the identical path — that's what makes self-update fall out for
   free.
+- **Games** (`games/`, the second half of the bar at the bottom) come from a private repository,
+  `HarithKavish/game-archive`, not from this public catalogue: they are other makers' work, for
+  the owner's own phones.
+  - `GameArchive` reads its `catalog.json` and its GitHub releases, one release per version of a
+    game, tagged `<slug>-v<version name>-<version code>`. That repository's README says how to
+    publish one. Nothing here changes when a game is added.
+  - `GameKey` holds the GitHub key that allows it: fine-grained, read-only, that one repository.
+    Each phone is given it once and keeps it sealed with its own keystore. No key is in this
+    repository or in the APK.
+  - `Http` follows GitHub's redirects by hand, so the key never goes to the storage server a
+    download comes from.
+  - Updates go by Android's version code, since other makers' version names need not be SemVer.
 - The page itself stays still: title, search and filter, then the apps in a rounded panel that
   scrolls inside (beside them when the phone is sideways). Tapping a card opens it in place
   (`ui/ExpandLayout`) for the description, features and versions from `catalog.json`. No app is
@@ -59,7 +71,17 @@ app in the ecosystem.
   A copy that came from somewhere else may ask once; after Store has installed it, its updates
   are silent. The SDK rule moves up each Android release (Android 16 needs targetSdk 34 or
   later, Android 17 needs 35), so apps should keep their targetSdk current.
-- **When Play Protect has not seen a build:** it may ask, whatever Store does. On a phone
+- **When Play Protect has not seen a build:** it offers to scan it ("App scan recommended"),
+  whatever Store does. Checked 2026-12-31 against Google's
+  [guidance](https://developers.google.com/android/play-protect/warning-dev-guidance):
+  - It goes by the file, and every release is a new one. Google Play's apps are known to it
+    already, and Play and the phone maker's store come with the phone, trusted to install.
+  - Google's way for another store to install in one tap is the
+    [Registered App Store](https://developer.android.com/registered-app-stores/enroll)
+    programme: a registered organisation and $10,000 a year.
+  - Scanning, rather than "Install without scanning", is what makes a build known to Google.
+
+  On a phone
   (2026-12-24) a silent update ended there even after "Install without scanning", and tapping
   Update again brought Android's own dialog, so the user was asked twice.
   - Android reports a failed Play Protect check with the same status as the user's no

@@ -15,7 +15,8 @@ data class AppRowState(
     /** The install under way for this app: queued, downloading, installing or waiting on the user. */
     val install: InstallState? = null,
     /** What Android said when the last try failed, until one works. */
-    val lastProblem: String? = null
+    val lastProblem: String? = null,
+    val installedCode: Long? = null
 ) {
     val status: AppStatus
         get() = when {
@@ -23,7 +24,7 @@ data class AppRowState(
             app.androidBuild?.packageName == null -> AppStatus.UNKNOWN
             manifest == null -> AppStatus.UNKNOWN
             installedVersion == null -> AppStatus.NOT_INSTALLED
-            SemVer.isNewer(manifest.version, installedVersion) -> AppStatus.UPDATE_AVAILABLE
+            hasUpdate -> AppStatus.UPDATE_AVAILABLE
             else -> AppStatus.UP_TO_DATE
         }
 
@@ -33,7 +34,15 @@ data class AppRowState(
      */
     val hasUpdate: Boolean
         get() = app.androidBuild?.packageName != null && manifest != null && installedVersion != null &&
-            SemVer.isNewer(manifest.version, installedVersion)
+            isNewer(manifest, installedVersion)
+
+    /**
+     * By Android's version numbers where both are known: that is what Android itself goes by,
+     * and other makers' version names need not follow the three-part form SemVer reads.
+     */
+    private fun isNewer(manifest: BuildManifest, installedVersion: String): Boolean =
+        if (manifest.versionCode != null && installedCode != null) manifest.versionCode > installedCode
+        else SemVer.isNewer(manifest.version, installedVersion)
 
     /** What to download and install for this app, or null when the catalogue has no usable build. */
     fun installRequest(): InstallRequest? {
