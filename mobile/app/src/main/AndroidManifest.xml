@@ -44,6 +44,14 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <!-- Back from signing in with Nexus. Its link names this package, so no other app
+                 can receive it; a link Store did not ask for is ignored. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="${applicationId}" android:host="connected" />
+            </intent-filter>
         </activity>
 
         <!-- PackageInstaller's status for each install session. Reached only through Store's

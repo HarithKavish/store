@@ -2,6 +2,10 @@
 <resources>
     <string name="app_name">Store</string>
     <string name="search_hint">Search apps</string>
+    <string name="search_hint_games">Search games</string>
+    <string name="section_apps">Apps</string>
+    <string name="section_games">Games</string>
+    <string name="section_updates">%1$s · %2$d</string>
     <string name="search_clear">Clear search</string>
     <string name="loading">Loading apps</string>
 
@@ -67,6 +71,25 @@
     <string name="empty_search">No apps match that search.</string>
     <string name="empty_updates">Everything is up to date.</string>
     <string name="empty_installed">No apps installed yet.</string>
+    <string name="games_load_failed">Couldn\'t load the games. Pull down to try again.</string>
+    <string name="empty_search_games">No games match that search.</string>
+    <string name="empty_installed_games">No games installed yet.</string>
+    <string name="empty_games">There are no games in the archive yet.</string>
+
+    <!-- The Games tab before this phone can read the private archive. -->
+    <string name="connect_title">Sign in to see your games</string>
+    <string name="connect_steps">Your games are kept privately. Nexus opens in your browser: sign in there and allow Store to read them. Each phone does this once.</string>
+    <string name="connect_sign_in">Sign in with Nexus</string>
+    <string name="connect_busy">Signing in…</string>
+    <string name="connect_refused">Nexus turned Store away. It may be stopped or paused there, or your games may not be connected. Check Nexus, or sign in again.</string>
+    <string name="connect_expired">That sign-in ran out or was already used. Start again.</string>
+    <string name="connect_offline">Couldn\'t reach Nexus to finish signing in. Try again.</string>
+    <string name="connect_not_kept">This phone couldn\'t store the sign-in safely, so it was not kept.</string>
+    <string name="disconnect">Sign out of games</string>
+    <string name="disconnect_title">Sign out of games?</string>
+    <string name="disconnect_message">Store gives up its access to your games. The ones you installed stay.</string>
+    <string name="disconnect_offline">Signed out on this phone, but Nexus did not answer. Remove Store there too.</string>
+    <string name="disconnect_confirm">Sign out</string>
     <string name="install_permission_title">Let Store install apps</string>
     <string name="install_permission_message">Turn on \"Allow from this source\" on the next screen, then come back. The install starts by itself. Android asks for this only once.</string>
     <string name="open_settings">Continue</string>

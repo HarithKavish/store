@@ -3,12 +3,12 @@ package com.harithkavish.store.ui
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.util.LruCache
+import com.harithkavish.store.games.Http
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.net.URL
 
 /**
  * Loads catalogue icons, keeping them in memory so scrolling and every re-render (a filter, a
@@ -26,9 +26,10 @@ class IconLoader(private val scope: CoroutineScope) {
         view.tag = url
         view.setBitmap(cached, fadeIn = false)
         if (url == null || cached != null) return null
+        val context = view.context.applicationContext
         return scope.launch {
             val bitmap = withContext(Dispatchers.IO) {
-                runCatching { URL(url).openStream().use { BitmapFactory.decodeStream(it) } }.getOrNull()
+                runCatching { Http.open(context, url).inputStream.use { BitmapFactory.decodeStream(it) } }.getOrNull()
             } ?: return@launch
             cache.put(url, bitmap)
             // The view may have been rebound to another app while this loaded.

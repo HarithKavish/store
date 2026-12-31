@@ -24,6 +24,10 @@ import com.harithkavish.store.catalog.BuildManifest
 import com.harithkavish.store.catalog.CatalogApp
 import com.harithkavish.store.catalog.CatalogRepository
 import com.harithkavish.store.databinding.ActivityStoreListBinding
+import com.harithkavish.store.games.GameArchive
+import com.harithkavish.store.games.GameKey
+import com.harithkavish.store.games.Games
+import com.harithkavish.store.games.Nexus
 import com.harithkavish.store.installed.InstalledAppsResolver
 import com.harithkavish.store.update.ApkInstaller
 import com.harithkavish.store.update.BatchProgress
@@ -35,11 +39,14 @@ import com.harithkavish.store.update.SessionResult
 import java.util.function.Consumer
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class StoreListActivity : AppCompatActivity() {
 
@@ -55,14 +62,29 @@ class StoreListActivity : AppCompatActivity() {
     private lateinit var loading: LoadingAdapter
     private lateinit var apps: AppAdapter
     private lateinit var message: MessageAdapter
+    private lateinit var connect: ConnectAdapter
+    private lateinit var disconnect: DisconnectAdapter
 
     /** Every app, in catalogue order, before the search and the filter. */
-    private var rows: List<AppRowState> = emptyList()
+    private var appRows: List<AppRowState> = emptyList()
+    /** Every game, the same way. */
+    private var gameRows: List<AppRowState> = emptyList()
+    private var section = Section.APPS
+    /** What is in the section on show. */
+    private val rows: List<AppRowState> get() = if (section == Section.GAMES) gameRows else appRows
+    /** What the last look at the game archive came to; null before the first. */
+    private var archive: Games? = null
+    private var gamesJob: Job? = null
+    /** What went wrong with the last sign-in. */
+    private var signInProblem: Int? = null
+    private var signingIn = false
     /** Installs under way, by slug; merged into the rows when they are drawn. */
     private var installStates: Map<String, InstallState> = emptyMap()
     private var query: String = ""
     private var filter: Filter = Filter.ALL
-    private var isLoading = false
+    private var loadingApps = false
+    private var loadingGames = false
+    private val isLoading: Boolean get() = if (section == Section.GAMES) loadingGames else loadingApps
     /** How far a running group of installs has got. */
     private var batch: BatchProgress? = null
     /** What this screen is wearing. */
@@ -102,19 +124,26 @@ class StoreListActivity : AppCompatActivity() {
         loading = LoadingAdapter()
         apps = AppAdapter(icons, packageName, ::onRowAction, ::openLink)
         message = MessageAdapter()
+        connect = ConnectAdapter(::signIn)
+        disconnect = DisconnectAdapter(::askDisconnect)
         savedInstanceState?.getStringArrayList(STATE_EXPANDED)?.let { apps.expanded += it }
         awaitingPermission = savedInstanceState?.getStringArrayList(STATE_AWAITING).orEmpty()
         filter = Filter.entries[savedInstanceState?.getInt(STATE_FILTER) ?: 0]
-        header.setState(filter, updateCount = 0, animate = false)
+        section = Section.entries[savedInstanceState?.getInt(STATE_SECTION) ?: 0]
+        header.setState(section, filter, updateCount = 0, animate = false)
+        showSections(animate = false)
+        binding.sections.onSelect = { choose(Section.entries[it]) }
         header.openChoices(savedInstanceState?.getBoolean(STATE_CHOICES) == true, animate = false)
         // Changing the look restarts the screen; it comes back with its apps already there.
         @Suppress("DEPRECATION")
         (lastCustomNonConfigurationInstance as? Kept)?.let {
-            rows = it.rows
+            appRows = it.appRows
+            gameRows = it.gameRows
+            archive = it.archive
             apps.introduced += it.introduced
         }
         binding.appList.layoutManager = LinearLayoutManager(this)
-        binding.appList.adapter = ConcatAdapter(updates, loading, apps, message)
+        binding.appList.adapter = ConcatAdapter(connect, updates, loading, apps, message, disconnect)
         (binding.appList.itemAnimator as DefaultItemAnimator).apply {
             // Cards change in place. The default cross-fades the old card into the new one on
             // every change, which made it blink with each percent of a download.
@@ -125,7 +154,7 @@ class StoreListActivity : AppCompatActivity() {
         }
         binding.swipeRefresh.setColorSchemeColors(lookColor(R.attr.storeUpdate))
         binding.swipeRefresh.setProgressBackgroundColorSchemeColor(lookColor(R.attr.storeDialog))
-        binding.swipeRefresh.setOnRefreshListener { loadCatalog() }
+        binding.swipeRefresh.setOnRefreshListener { load() }
 
         scope.launch {
             Installs.states.collect { states ->
@@ -152,14 +181,21 @@ class StoreListActivity : AppCompatActivity() {
             }
         }
 
-        loadCatalog()
+        // A restarted screen still holds the link it was first opened with.
+        if (savedInstanceState == null) finishSignIn(intent)
+        load()
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        finishSignIn(intent)
     }
 
     override fun onResume() {
         super.onResume()
         // Installed versions can change any time the user leaves and returns, so re-check
         // on every resume.
-        if (rows.isNotEmpty()) refreshInstalledStatuses()
+        if (appRows.isNotEmpty() || gameRows.isNotEmpty()) refreshInstalledStatuses()
         // One confirmation at a time: the next one shows when the user is back from the last.
         confirmationOpen = false
         showNextConfirmation()
@@ -170,13 +206,14 @@ class StoreListActivity : AppCompatActivity() {
         super.onSaveInstanceState(outState)
         outState.putStringArrayList(STATE_EXPANDED, ArrayList(apps.expanded))
         outState.putInt(STATE_FILTER, filter.ordinal)
+        outState.putInt(STATE_SECTION, section.ordinal)
         outState.putBoolean(STATE_CHOICES, header.choicesOpen)
         // Android may end Store's process while the user is changing its permission.
         outState.putStringArrayList(STATE_AWAITING, ArrayList(awaitingPermission))
     }
 
     @Deprecated("Deprecated in Java")
-    override fun onRetainCustomNonConfigurationInstance(): Any = Kept(rows, apps.introduced)
+    override fun onRetainCustomNonConfigurationInstance(): Any = Kept(appRows, gameRows, archive, apps.introduced)
 
     override fun onDestroy() {
         super.onDestroy()
@@ -256,75 +293,189 @@ class StoreListActivity : AppCompatActivity() {
         if (!isFinishing && !isDestroyed && Look.chosen(this) != look) recreate()
     }
 
+    private fun load() {
+        loadCatalog()
+        loadGames()
+    }
+
     private fun loadCatalog() {
-        isLoading = true
-        // The first load shows grey cards instead of the spinner.
-        binding.swipeRefresh.isRefreshing = rows.isNotEmpty()
+        loadingApps = true
         render()
         scope.launch {
             val catalog = runCatching { catalogRepository.fetchCatalog() }.getOrNull()
-            if (catalog == null) {
-                isLoading = false
-                binding.swipeRefresh.isRefreshing = false
-                render()
-                if (rows.isNotEmpty()) {
-                    Toast.makeText(this@StoreListActivity, R.string.catalog_load_failed, Toast.LENGTH_LONG).show()
+            if (catalog != null) {
+                // Installed-version lookups are fast, synchronous PackageManager calls;
+                // manifest fetches are network calls, run concurrently per app.
+                val manifestDeferred = catalog.apps.associateWith { app ->
+                    val manifestUrl = app.androidBuild?.manifestUrl
+                    if (manifestUrl != null) async { catalogRepository.fetchManifest(manifestUrl) } else null
                 }
-                return@launch
+                appRows = catalog.apps
+                    .filter { it.androidBuild != null }
+                    .map { app -> buildRow(app, manifestDeferred[app]?.await()) }
             }
-
-            // Installed-version lookups are fast, synchronous PackageManager calls;
-            // manifest fetches are network calls, run concurrently per app.
-            val manifestDeferred = catalog.apps.associateWith { app ->
-                val manifestUrl = app.androidBuild?.manifestUrl
-                if (manifestUrl != null) async { catalogRepository.fetchManifest(manifestUrl) } else null
-            }
-
-            rows = catalog.apps
-                .filter { it.androidBuild != null }
-                .map { app -> buildRow(app, manifestDeferred[app]?.await()) }
-
-            isLoading = false
-            binding.swipeRefresh.isRefreshing = false
+            loadingApps = false
             render()
+            if (catalog == null) sayLoadFailed(Section.APPS, R.string.catalog_load_failed) else resumeAwaiting()
+        }
+    }
+
+    private fun loadGames() {
+        // Finishing a sign-in loads the games itself.
+        if (signingIn) return
+        gamesJob?.cancel()
+        loadingGames = true
+        render()
+        gamesJob = scope.launch {
+            val found = GameArchive.fetch(this@StoreListActivity)
+            loadingGames = false
+            // With no network, what is on the page stays there.
+            if (found != Games.Unreachable || gameRows.isEmpty()) showGames(found) else render()
+            if (found == Games.Unreachable) sayLoadFailed(Section.GAMES, R.string.games_load_failed)
             resumeAwaiting()
         }
     }
 
+    private fun showGames(found: Games) {
+        archive = found
+        gameRows = (found as? Games.Found)?.games.orEmpty().map { buildRow(it.app, it.build) }
+        signInProblem = if (found == Games.Refused) R.string.connect_refused else null
+        render()
+    }
+
+    /** An empty page says it itself; over a full one it takes a toast. */
+    private fun sayLoadFailed(where: Section, words: Int) {
+        if (section == where && rows.isNotEmpty()) Toast.makeText(this, words, Toast.LENGTH_LONG).show()
+    }
+
+    // ---- signing in to the game archive ----
+
+    private fun signIn() {
+        val page = runCatching { Nexus.begin(this) }.getOrNull()
+        signInProblem = if (page == null) R.string.connect_not_kept else null
+        render()
+        if (page != null) openLink(AppLink("Nexus", page.toString()))
+    }
+
+    /** Back from the browser, if [intent] is the answer to a sign-in started here. */
+    private fun finishSignIn(intent: Intent) {
+        val link = intent.data ?: return
+        if (signingIn || !Nexus.answers(this, link)) return
+        gamesJob?.cancel()
+        loadingGames = false
+        signingIn = true
+        signInProblem = null
+        section = Section.GAMES
+        render()
+        gamesJob = scope.launch {
+            // The code works once, so its answer is kept even if this screen goes away meanwhile.
+            val result = withContext(NonCancellable + Dispatchers.IO) { Nexus.finish(applicationContext, link) }
+            signingIn = false
+            if (result == Nexus.SignIn.DONE) {
+                if (archive !is Games.Found) archive = null
+                loadGames()
+                return@launch
+            }
+            if (archive !is Games.Found) archive = Games.NoKey
+            signInProblem = when (result) {
+                Nexus.SignIn.OFFLINE -> R.string.connect_offline
+                Nexus.SignIn.NOT_KEPT -> R.string.connect_not_kept
+                else -> R.string.connect_expired
+            }
+            render()
+        }
+    }
+
+    private fun signOut() {
+        val key = GameKey.read(this)
+        GameKey.forget(this)
+        Nexus.dropToken()
+        if (key == null) return
+        scope.launch {
+            val told = withContext(NonCancellable + Dispatchers.IO) { Nexus.leave(key) }
+            if (!told) Toast.makeText(applicationContext, R.string.disconnect_offline, Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun askDisconnect() {
+        AlertDialog.Builder(this)
+            .setTitle(R.string.disconnect_title)
+            .setMessage(R.string.disconnect_message)
+            .setNegativeButton(R.string.cancel, null)
+            .setPositiveButton(R.string.disconnect_confirm) { _, _ ->
+                gamesJob?.cancel()
+                loadingGames = false
+                signOut()
+                showGames(Games.NoKey)
+            }
+            .show()
+    }
+
+    private fun choose(next: Section) {
+        if (next == section) return
+        section = next
+        render()
+        binding.appList.scrollToPosition(0)
+    }
+
+    private fun showSections(animate: Boolean) {
+        binding.sections.setLabels(listOf(R.string.section_apps to appRows, R.string.section_games to gameRows).map { (name, rows) ->
+            val updates = rows.count { it.hasUpdate }
+            if (updates > 0) getString(R.string.section_updates, getString(name), updates) else getString(name)
+        })
+        binding.sections.select(section.ordinal, animate)
+    }
+
     private fun refreshInstalledStatuses() {
-        rows = rows.map { buildRow(it.app, it.manifest) }
+        appRows = appRows.map { buildRow(it.app, it.manifest) }
+        gameRows = gameRows.map { buildRow(it.app, it.manifest) }
         render()
     }
 
     private fun buildRow(app: CatalogApp, manifest: BuildManifest?): AppRowState =
         AppRowState(
             app = app, manifest = manifest, installedVersion = installedVersionFor(app),
-            lastProblem = InstallNotes.of(this, app.slug)
+            lastProblem = InstallNotes.of(this, app.slug),
+            installedCode = app.androidBuild?.packageName?.let { installedApps.installedCode(it) }
         )
 
     private fun installedVersionFor(app: CatalogApp): String? =
         app.androidBuild?.packageName?.let { installedApps.installedVersion(it) }
 
     private fun render() {
-        val all = rows.map { row -> installStates[row.app.slug]?.let { row.copy(install = it) } ?: row }
-        header.setState(filter, all.count { it.hasUpdate }, animate = true)
-        updates.submit(if (query.isBlank()) UpdatesSummary.of(all, batch?.done ?: 0, batch?.total ?: 0) else null)
+        fun live(rows: List<AppRowState>) = rows.map { row -> installStates[row.app.slug]?.let { row.copy(install = it) } ?: row }
+        val all = live(rows)
+        val needsKey = section == Section.GAMES && (archive == Games.NoKey || archive == Games.Refused)
+        showSections(animate = true)
+        header.setState(section, filter, all.count { it.hasUpdate }, animate = true)
+        // A running group may hold apps and games, so its progress is the same on both sides.
+        val counted = if (batch == null) all else live(appRows + gameRows)
+        updates.submit(if (query.isBlank()) UpdatesSummary.of(counted, batch?.done ?: 0, batch?.total ?: 0) else null)
 
         // Updates first, so the apps that need you are at the top; otherwise catalogue order.
         val visible = all
             .filter { matchesFilter(it) && matchesQuery(it.app) }
             .sortedByDescending { it.hasUpdate }
         apps.submitList(visible)
-        loading.show(isLoading && rows.isEmpty())
-        message.submit(
-            when {
-                visible.isNotEmpty() || (isLoading && rows.isEmpty()) -> null
-                rows.isEmpty() -> R.string.catalog_load_failed
-                query.isNotBlank() -> R.string.empty_search
-                filter == Filter.UPDATES -> R.string.empty_updates
-                else -> R.string.empty_installed
-            }
-        )
+        // The first load shows grey cards instead of the spinner.
+        binding.swipeRefresh.isRefreshing = isLoading && (rows.isNotEmpty() || needsKey)
+        val firstLoad = isLoading && rows.isEmpty() && !needsKey
+        loading.show(firstLoad)
+        connect.submit(if (needsKey) ConnectAdapter.State(signInProblem, signingIn) else null)
+        disconnect.show(section == Section.GAMES && archive is Games.Found && query.isBlank())
+        message.submit(if (visible.isNotEmpty() || firstLoad || needsKey) null else emptyWords())
+    }
+
+    /** Why there is nothing on the page. */
+    private fun emptyWords(): Int {
+        val games = section == Section.GAMES
+        return when {
+            rows.isEmpty() && games -> if (archive is Games.Found) R.string.empty_games else R.string.games_load_failed
+            rows.isEmpty() -> R.string.catalog_load_failed
+            query.isNotBlank() -> if (games) R.string.empty_search_games else R.string.empty_search
+            filter == Filter.UPDATES -> R.string.empty_updates
+            else -> if (games) R.string.empty_installed_games else R.string.empty_installed
+        }
     }
 
     private fun matchesFilter(row: AppRowState): Boolean = when (filter) {
@@ -409,8 +560,9 @@ class StoreListActivity : AppCompatActivity() {
 
     /** Back from the permission screen: go on with what was asked for, without another tap. */
     private fun resumeAwaiting() {
-        if (awaitingPermission.isEmpty() || rows.isEmpty()) return
-        val targets = rows.filter { it.app.slug in awaitingPermission }
+        val targets = (appRows + gameRows).filter { it.app.slug in awaitingPermission }
+        // What is still missing may be in the half that has not loaded yet.
+        if (targets.isEmpty() || (targets.size < awaitingPermission.size && (loadingApps || loadingGames))) return
         awaitingPermission = emptyList()
         if (apkInstaller.canRequestInstallPackages()) install(targets)
     }
@@ -418,7 +570,7 @@ class StoreListActivity : AppCompatActivity() {
     private fun onInstallOutcome(outcome: InstallOutcome) {
         refreshInstalledStatuses()
         val result = outcome.result
-        val name = rows.firstOrNull { it.app.slug == outcome.slug }?.app?.name ?: outcome.name
+        val name = (appRows + gameRows).firstOrNull { it.app.slug == outcome.slug }?.app?.name ?: outcome.name
         val words = when (result) {
             is SessionResult.Failed -> getString(R.string.install_failed, name, result.reason)
             SessionResult.Blocked -> getString(R.string.install_blocked, name)
@@ -444,10 +596,13 @@ class StoreListActivity : AppCompatActivity() {
     }
 
     /** What outlives a restart of the screen. */
-    private class Kept(val rows: List<AppRowState>, val introduced: Set<String>)
+    private class Kept(
+        val appRows: List<AppRowState>, val gameRows: List<AppRowState>, val archive: Games?, val introduced: Set<String>
+    )
 
     private companion object {
         const val STATE_FILTER = "filter"
+        const val STATE_SECTION = "section"
         const val STATE_CHOICES = "choices"
         const val BLUR_DP = 28
         const val STATE_EXPANDED = "expanded"
