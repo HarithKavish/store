@@ -6,11 +6,17 @@ import android.view.View
 import androidx.test.core.app.ApplicationProvider
 import androidx.recyclerview.widget.RecyclerView
 import com.harithkavish.store.R
+import com.harithkavish.store.games.FakeNexus
+import com.harithkavish.store.games.GameKey
+import com.harithkavish.store.games.Nexus
+import com.harithkavish.store.games.ReversingBox
 import java.util.concurrent.TimeUnit
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -21,6 +27,22 @@ import org.robolectric.annotation.Config
 /** The real screen, from a cold start. If this crashes, Store cannot even update itself. */
 @RunWith(RobolectricTestRunner::class)
 class StoreListActivityTest {
+
+    private val real = GameKey.box to Nexus.send
+
+    @Before
+    fun setUp() {
+        val nexus = FakeNexus()
+        GameKey.box = ReversingBox
+        Nexus.send = nexus::answer
+        nexus.signedIn()
+    }
+
+    @After
+    fun tearDown() {
+        GameKey.box = real.first
+        Nexus.send = real.second
+    }
 
     private fun launchAndRecreate() {
         val controller = Robolectric.buildActivity(StoreListActivity::class.java).setup()

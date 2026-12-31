@@ -13,11 +13,24 @@ import org.json.JSONObject
 class FakeNexus {
 
     val keys = mutableSetOf<String>()
-    var tokens = 0
+    /** Every request, in order. */
+    val asked = mutableListOf<String>()
+    /** Who the keys belong to, as JSON; null for a key from before Nexus said so. */
+    var person: String? = """{"name":"Asha","picture":null}"""
+    var games = """[{"slug":"pop","name":"Pop Game","package_name":"com.example.pop","icon":"/v1/games/pop/icon","build":null}]"""
+    /** GitHub, behind Nexus, does not answer. */
+    var gamesDown = false
     var online = true
     /** Something between the phone and Nexus answers instead of it. */
     var inTheWay = false
     private var challenge: String? = null
+
+    /** This phone, already signed in. */
+    fun signedIn() = ApplicationProvider.getApplicationContext<Application>().let {
+        keys += "nx_kept"
+        GameKey.keep(it, "nx_kept")
+        Account.keep(it, Person("Asha", null))
+    }
 
     /** What allowing Store on [page] sends back. */
     fun allow(page: Uri): Uri {
@@ -30,6 +43,7 @@ class FakeNexus {
         Uri.parse("${ApplicationProvider.getApplicationContext<Application>().packageName}://connected?$query")
 
     fun answer(method: String, path: String, key: String?, body: JSONObject?): Reply {
+        asked += "$method $path"
         if (!online) throw IOException("offline")
         if (inTheWay) return Reply(403, "<html>Just a moment</html>")
         if ("$method $path" == "POST /v1/apps/claim") {
@@ -41,10 +55,8 @@ class FakeNexus {
         if (key !in keys) return no(401)
         return when ("$method $path") {
             "DELETE /v1/me" -> Reply(200, """{"ok":true}""").also { keys -= key!! }
-            "POST /v1/github/token" -> {
-                check(body.toString() == """{"repositories":["HarithKavish\/game-archive"],"permissions":{"contents":"read"}}""") { body.toString() }
-                Reply(200, """{"token":"ghs_${++tokens}"}""")
-            }
+            "GET /v1/me" -> Reply(200, """{"agent":{"name":"Store"},"person":$person,"grants":[]}""")
+            "GET /v1/games" -> if (gamesDown) no(502) else Reply(200, """{"games":$games}""")
             else -> no(404)
         }
     }
