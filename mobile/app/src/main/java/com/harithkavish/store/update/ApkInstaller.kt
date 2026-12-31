@@ -12,11 +12,10 @@ import android.os.Build
 import android.os.SystemClock
 import android.provider.Settings
 import androidx.annotation.RequiresApi
+import com.harithkavish.store.games.Http
 import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
-import java.net.HttpURLConnection
-import java.net.URL
 
 /**
  * Installs an APK the way app stores do: it is streamed from the network straight into a
@@ -98,10 +97,9 @@ class ApkInstaller(context: Context) {
      * [PROGRESS_INTERVAL_MS]. Throws IOException on an HTTP error or a short read.
      */
     fun download(sessionId: Int, request: InstallRequest, onProgress: (Long, Long) -> Unit) {
-        val connection = (URL(request.apkUrl).openConnection() as HttpURLConnection).apply {
+        val connection = Http.open(context, request.apkUrl) {
             connectTimeout = CONNECT_TIMEOUT_MS
             readTimeout = READ_TIMEOUT_MS
-            instanceFollowRedirects = true
             // The length must be the APK's own, so no transparent compression.
             setRequestProperty("Accept-Encoding", "identity")
         }

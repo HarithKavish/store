@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The page stays still: title, search and filter, then the apps in a panel that scrolls inside. -->
+<!-- The page stays still: title, search and filter, then the apps or games in a panel that scrolls inside. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/page"
     android:layout_width="match_parent"
@@ -15,7 +15,10 @@
         android:id="@+id/panel"
         android:layout_width="match_parent"
         android:layout_height="0dp"
-        android:layout_margin="16dp"
+        android:layout_marginStart="16dp"
+        android:layout_marginTop="16dp"
+        android:layout_marginEnd="16dp"
+        android:layout_marginBottom="12dp"
         android:layout_weight="1"
         android:background="@drawable/bg_panel">
 
@@ -33,4 +36,13 @@
                 android:paddingBottom="6dp" />
         </androidx.swiperefreshlayout.widget.SwipeRefreshLayout>
     </FrameLayout>
+
+    <!-- Apps and Games. -->
+    <com.harithkavish.store.ui.SegmentedControl
+        android:id="@+id/sections"
+        android:layout_width="match_parent"
+        android:layout_height="52dp"
+        android:layout_marginStart="16dp"
+        android:layout_marginEnd="16dp"
+        android:layout_marginBottom="12dp" />
 </LinearLayout>
