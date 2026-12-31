@@ -45,7 +45,8 @@ class Header(
 
     fun openChoices(open: Boolean, animate: Boolean) = views.lookChoices.setExpanded(open, animate)
 
-    fun setState(filter: Filter, updateCount: Int, animate: Boolean) {
+    fun setState(section: Section, filter: Filter, updateCount: Int, animate: Boolean) {
+        views.searchField.setHint(if (section == Section.GAMES) R.string.search_hint_games else R.string.search_hint)
         views.filters.setLabels(listOf(
             context.getString(R.string.filter_all),
             if (updateCount > 0) context.getString(R.string.filter_updates_count, updateCount)
