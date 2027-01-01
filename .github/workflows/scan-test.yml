@@ -20,16 +20,22 @@ jobs:
           bash scan-test/make.sh com.harithkavish.c$id 1 "Scan control" two.ks apks/control.apk
           bash scan-test/make.sh com.harithkavish.b$id 1 "Scan extra" four.ks apks/b.apk
           bash scan-test/make.sh com.harithkavish.scaninstaller 1 "Scan installer" three.ks apks/installer.apk scan-test/Installer.java
+      - name: Fetch the released ReWeb
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          gh release download v0.0.7 -R HarithKavish/ReWeb -p '*.apk' -O apks/reweb-v0.0.7.apk
+          sha256sum apks/reweb-v0.0.7.apk
       - uses: actions/upload-artifact@v4
         with: { name: apks, path: apks }
-  repeat:
-    name: Repeat ${{ matrix.name }}
+  scan:
     needs: make
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { name: three, steps: "look:apks/b.apk look:apps/reweb/mobile/android/reweb-v0.0.5.apk look:apps/reweb/mobile/android/reweb-v0.0.6.apk look:apks/a1.apk" }
-          - { name: four, steps: "look:apks/control.apk look:apps/reweb/mobile/android/reweb-v0.0.6.apk look:apks/a2.apk" }
     uses: ./.github/workflows/scan-phone.yml
-    with: { name: "${{ matrix.name }}", steps: "${{ matrix.steps }}" }
+    with: { name: scan, steps: "look:apks/b.apk scan:apks/reweb-v0.0.7.apk" }
+  clean:
+    needs: scan
+    uses: ./.github/workflows/scan-phone.yml
+    with: { name: clean, steps: "look:apks/control.apk look:apks/reweb-v0.0.7.apk" }
+  update:
+    needs: scan
+    uses: ./.github/workflows/scan-phone.yml
+    with: { name: update, steps: "look:apks/control.apk look:apps/reweb/mobile/android/reweb-v0.0.6.apk look:apks/reweb-v0.0.7.apk" }
