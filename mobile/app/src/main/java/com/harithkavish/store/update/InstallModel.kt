@@ -46,6 +46,11 @@ sealed interface SessionResult {
     data object Installed : SessionResult
     /** The user said no in Android's dialog. */
     data object Cancelled : SessionResult
+    /**
+     * Android ended it as if the user had said no, but its dialog was never opened, so nobody
+     * was asked. See [Installs.tellApart].
+     */
+    data object Unasked : SessionResult
     /** Play Protect's check did not pass, or did not finish. */
     data object Blocked : SessionResult
     /** No final status arrived in time; the installed version is re-read instead. */

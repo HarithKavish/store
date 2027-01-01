@@ -614,6 +614,7 @@ class StoreListActivity : AppCompatActivity() {
         val words = when (result) {
             is SessionResult.Failed -> getString(R.string.install_failed, name, result.reason)
             SessionResult.Blocked -> getString(R.string.install_blocked, name)
+            SessionResult.Unasked -> getString(R.string.install_unasked, name)
             else -> return
         }
         Toast.makeText(this, words, Toast.LENGTH_LONG).show()
