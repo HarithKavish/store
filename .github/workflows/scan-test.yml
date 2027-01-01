@@ -23,7 +23,12 @@ jobs:
       - uses: actions/upload-artifact@v4
         with: { name: apks, path: apks }
   first:
-    name: Phone 1, real apps
+    name: Phone 1 scans
     needs: make
     uses: ./.github/workflows/scan-phone.yml
-    with: { name: one, steps: "look:apps/keyboard/mobile/android/keyboard-v0.1.3.apk look:apps/reweb/mobile/android/reweb-v0.0.6.apk look:apps/store/mobile/android/store-v0.0.7.apk look:apks/control.apk" }
+    with: { name: one, steps: "look:apks/b.apk scan:apks/a1.apk scan:apps/reweb/mobile/android/reweb-v0.0.6.apk" }
+  second:
+    name: Phone 2, clean
+    needs: first
+    uses: ./.github/workflows/scan-phone.yml
+    with: { name: two, steps: "look:apks/control.apk look:apps/reweb/mobile/android/reweb-v0.0.6.apk look:apks/a1.apk look:apks/a2.apk look:apks/control.apk" }

@@ -27,7 +27,9 @@ P
 ); [ -n "$b" ] && adb shell input tap $b; }
 i=0
 for step in "$@"; do
-  mode=${step%%:*} apk=${step#*:}; i=$((i+1)); tag="$name-$i-$mode-$(basename "$apk" .apk)"
+  mode=${step%%:*} apk=${step#*:}; i=$((i+1))
+  for try in 1 2 3 4 5; do
+  tag="$name-$i-$mode-$(basename "$apk" .apk)-t$try"
   asked=no last=""
   f=$(basename "$apk"); adb push "$apk" /sdcard/Android/data/$I/files/$f >/dev/null
   adb logcat -c
@@ -46,7 +48,12 @@ for step in "$@"; do
     sleep 3
   done
   adb logcat -d > "shots/$tag.log"
-  grep -iE "finsky.*(verifyapps|verify_apps|verification|PP|protect)" "shots/$tag.log" | cut -c1-330 | sed 's/^/  PP /' | head -25 || true
-  echo "RESULT $tag asked=$asked install=$(adb logcat -d -s SCANINST:I | grep done | sed 's/.*SCANINST: //' | tr '\n' ' ')" | tee -a results.txt
+  checked=$(grep -oE "VerifyApps: Verification package=.*" "shots/$tag.log" | tail -1 | cut -c1-160)
+  [ "$asked" = yes ] && checked="asked; $checked"
+  echo "RESULT $tag asked=$asked checked=[$checked] install=$(adb logcat -d -s SCANINST:I | grep done | sed 's/.*SCANINST: //' | tr '\n' ' ')" | tee -a results.txt
   adb shell input keyevent HOME
+  [ -n "$checked" ] && break
+  p=$(grep -oE "verification requested for package [a-zA-Z0-9_.]+" "shots/$tag.log" | tail -1 | awk '{print $NF}'); [ -n "$p" ] && adb uninstall "$p"
+  sleep 5
+  done
 done
