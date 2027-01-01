@@ -1,0 +1,35 @@
+name: Scan phone
+on:
+  workflow_call:
+    inputs:
+      name: { type: string, required: true }
+      steps: { type: string, required: true }
+permissions:
+  contents: read
+jobs:
+  phone:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/download-artifact@v4
+        with: { name: apks, path: apks }
+      - run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
+        env:
+          NAME: ${{ inputs.name }}
+          STEPS: ${{ inputs.steps }}
+        with:
+          api-level: 35
+          target: google_apis_playstore
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          emulator-options: -no-window -no-snapshot -noaudio -no-boot-anim -gpu swiftshader_indirect
+          script: bash scan-test/phone.sh "$NAME" $STEPS
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: "phone-${{ inputs.name }}", path: "shots" }

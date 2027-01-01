@@ -1,0 +1,32 @@
+name: Scan test
+# An experiment, never merged: does a Play Protect scan on one phone count on another?
+on:
+  push:
+    branches: [feature/claude-scan-test]
+permissions:
+  contents: read
+jobs:
+  make:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - run: |
+          mkdir apks
+          id=t$(openssl rand -hex 4)
+          bash scan-test/make.sh com.harithkavish.$id 1 "Scan test" one.ks apks/a1.apk
+          bash scan-test/make.sh com.harithkavish.$id 2 "Scan test" one.ks apks/a2.apk
+          bash scan-test/make.sh com.harithkavish.c$id 1 "Scan control" two.ks apks/control.apk
+      - uses: actions/upload-artifact@v4
+        with: { name: apks, path: apks }
+  first:
+    name: Phone 1 scans a1
+    needs: make
+    uses: ./.github/workflows/scan-phone.yml
+    with: { name: one, steps: "scan:apks/a1.apk" }
+  second:
+    name: Phone 2, clean
+    needs: first
+    uses: ./.github/workflows/scan-phone.yml
+    with: { name: two, steps: "look:apks/control.apk look:apks/a1.apk look:apks/a2.apk" }
