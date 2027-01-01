@@ -409,6 +409,57 @@
           ]
         }
       ]
+    },
+    {
+      "slug": "glbviewer",
+      "name": "GLB Viewer",
+      "publisher": "Harith Kavish",
+      "tagline": "Open 3D models on your phone, offline.",
+      "category": "Tools",
+      "price": "Free",
+      "featured": false,
+      "icon": "apps/glbviewer/icon.png",
+      "accent": "#F5B83D",
+      "description": "GLB Viewer opens .glb 3D models straight from your files or chats. Turn, zoom and move a model with your fingers, play its animations, and change the backdrop to see it better.",
+      "features": [
+        {
+          "title": "Opens from anywhere",
+          "detail": "Pick a file in the app, or tap one in your file manager or a chat."
+        },
+        {
+          "title": "Animations",
+          "detail": "Plays the model's animations, with pause and a button for the next one."
+        },
+        {
+          "title": "Compressed models",
+          "detail": "Reads Draco, Meshopt and KTX2 files as well as plain ones."
+        },
+        {
+          "title": "Three backdrops",
+          "detail": "Dark, grey or light, so any model stands out."
+        },
+        {
+          "title": "Private",
+          "detail": "Asks for no permissions and has no internet access. Your files stay on the phone."
+        }
+      ],
+      "links": [],
+      "release_repo": "HarithKavish/glb-viewer",
+      "builds": [
+        {
+          "platform": "Android",
+          "format": "APK",
+          "package_name": "com.harithkavish.glbviewer",
+          "manifest": "apps/glbviewer/mobile/android/latest.json",
+          "requirements": "Android 7.0 (API 24) or newer",
+          "install": [
+            "Open this page on your Android device and tap Get.",
+            "Allow installs from your browser under Settings → Apps → Special access → Install unknown apps.",
+            "Open the downloaded file from your notification tray or Downloads folder and tap Install.",
+            "Launch GLB Viewer and tap Open a file."
+          ]
+        }
+      ]
     }
   ]
 }
