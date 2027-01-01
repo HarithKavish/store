@@ -18,6 +18,7 @@ jobs:
           bash scan-test/make.sh com.harithkavish.$id 1 "Scan test" one.ks apks/a1.apk
           bash scan-test/make.sh com.harithkavish.$id 2 "Scan test" one.ks apks/a2.apk
           bash scan-test/make.sh com.harithkavish.c$id 1 "Scan control" two.ks apks/control.apk
+          bash scan-test/make.sh com.harithkavish.scaninstaller 1 "Scan installer" three.ks apks/installer.apk scan-test/Installer.java
       - uses: actions/upload-artifact@v4
         with: { name: apks, path: apks }
   first:
