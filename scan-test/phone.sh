@@ -45,7 +45,8 @@ for step in "$@"; do
     for ok in "Install" "Update" "Got it" "OK"; do tap "$x" "$ok" && break; done
     sleep 3
   done
-  adb logcat -d | grep -i "verif" | grep -vi "dexopt\|classverif\|dex2oat" | tail -12 | cut -c1-260
+  adb logcat -d > "shots/$tag.log"
+  grep -iE "finsky.*(verifyapps|verify_apps|verification|PP|protect)" "shots/$tag.log" | cut -c1-330 | sed 's/^/  PP /' | head -25 || true
   echo "RESULT $tag asked=$asked install=$(adb logcat -d -s SCANINST:I | grep done | sed 's/.*SCANINST: //' | tr '\n' ' ')" | tee -a results.txt
   adb shell input keyevent HOME
 done
