@@ -1,0 +1,71 @@
+name: Play Protect scan
+
+# A phone asks "Play Protect hasn't seen this app before" about a file Google has never scanned,
+# and one scan on any phone answers it for all of them (tested 2027-01-01). So each new APK is
+# scanned on a virtual phone while it waits in its release pull request, before it goes live.
+# Helpful, never required: nothing waits for it, and a file it misses only brings the question back.
+
+on:
+  pull_request:
+    branches: [development]
+    paths:
+      - "apps/**/*.apk"
+      - "tools/play-scan/**"
+      - ".github/workflows/play-scan.yml"
+
+concurrency:
+  group: play-scan-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  scan:
+    name: Scan new apps
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+
+      - name: Collect the new apps
+        run: |
+          set -euo pipefail
+          mkdir new helpers
+          git diff --name-only -z --diff-filter=AM HEAD^1 HEAD -- 'apps/*.apk' | xargs -0 -r cp -t new
+          # A change to the scan itself is tried on an app that is already live.
+          [ -n "$(ls new)" ] || cp "$(ls apps/reweb/mobile/android/*.apk | sort -V | tail -1)" new/
+          ls -l new
+
+      - name: Build the helpers
+        run: bash tools/play-scan/build.sh helpers
+
+      - name: Let the runner use hardware acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Scan on a virtual phone
+        uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
+        with:
+          api-level: 35
+          target: google_apis_playstore
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          emulator-options: -no-window -no-snapshot -noaudio -no-boot-anim -gpu swiftshader_indirect -dns-server 8.8.8.8,1.1.1.1
+          script: bash tools/play-scan/scan.sh helpers new
+
+      - name: Keep the screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: play-scan
+          path: shots
+          if-no-files-found: ignore
+          retention-days: 14
