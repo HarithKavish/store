@@ -54,6 +54,8 @@ object Installs {
     /** When each app was last committed, on the clock Android's own limit uses. */
     private val committedAt = ConcurrentHashMap<String, Long>()
     private val approvals = ConcurrentHashMap<Int, CompletableDeferred<Approval>>()
+    /** Committed sessions this process was given Android's dialog for. */
+    private val asked: MutableSet<Int> = ConcurrentHashMap.newKeySet()
 
     /** The users' chance to call off a second try, by slug. */
     private val stops = ConcurrentHashMap<String, CompletableDeferred<Unit>>()
@@ -125,11 +127,20 @@ object Installs {
     }
 
     internal fun onNeedsConfirmation(slug: String, sessionId: Int, intent: Intent, beforeDownload: Boolean) {
+        if (!beforeDownload) asked += sessionId
         setState(slug, InstallState.NeedsConfirmation(sessionId, intent, beforeDownload))
         _confirmations.update { queue ->
             if (queue.any { it.sessionId == sessionId }) queue else queue + PendingConfirmation(slug, sessionId, intent, beforeDownload)
         }
     }
+
+    /**
+     * Android reports an install it ended itself exactly like the user's no. Only an install
+     * that is still waited for here, and never led to a dialog, is known not to be one.
+     */
+    internal fun tellApart(sessionId: Int, result: SessionResult): SessionResult =
+        if (!asked.remove(sessionId) && result == SessionResult.Cancelled && results.containsKey(sessionId)) SessionResult.Unasked
+        else result
 
     internal fun onFinished(slug: String, sessionId: Int, result: SessionResult) {
         _confirmations.update { queue -> queue.filterNot { it.sessionId == sessionId } }
@@ -152,6 +163,15 @@ object Installs {
         if (upFront && InstallPlan.isApprovalMismatch(result)) {
             setState(request.slug, InstallState.Queued)
             result = attempt(installer, request, askUpFront = false)
+        }
+        // Android ended a silent update without asking anyone. Likely what the owner saw on
+        // 2027-01-01 (not reproduced): the first tap on Update did nothing, the second brought
+        // Android's question. Ask it now, for the tap already made.
+        if (!upFront && result == SessionResult.Unasked) {
+            val said = InstallNotes.of(context, request.slug)
+            setState(request.slug, InstallState.Queued)
+            result = attempt(installer, request, askUpFront = Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
+            if (result == SessionResult.Installed) InstallNotes.keep(context, request.slug, said?.let { "Worked the second time. First: $it" })
         }
         // Seen on the owner's phone (2026-12-24): Play Protect asked about a file it had not
         // seen, the user picked "Install without scanning", and the silent update still ended
