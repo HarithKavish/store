@@ -95,6 +95,7 @@
     <string name="no_build_yet">No build available for %1$s yet</string>
     <string name="install_failed">%1$s: %2$s</string>
     <string name="install_blocked">%1$s: Play Protect stopped the install. You can try again.</string>
+    <string name="install_unasked">Android stopped installing %1$s. Its reason is under Details.</string>
     <string name="installer_missing">This phone has no app installer to finish the install</string>
     <string name="link_failed">No app on this phone can open that link</string>
 </resources>

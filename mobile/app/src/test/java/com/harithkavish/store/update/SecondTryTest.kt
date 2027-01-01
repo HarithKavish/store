@@ -1,6 +1,7 @@
 package com.harithkavish.store.update
 
 import android.app.Application
+import android.content.Intent
 import android.content.pm.PackageInstaller
 import androidx.test.core.app.ApplicationProvider
 import java.net.InetAddress
@@ -9,6 +10,7 @@ import kotlin.concurrent.thread
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -63,16 +65,28 @@ class SecondTryTest {
 
     /** Store updating itself, which Android allows without asking, up to its first commit. */
     private fun startAndRefuse(slug: String) {
+        startToCommit(slug)
+        finish(slug, PackageInstaller.STATUS_FAILURE_ABORTED, "INSTALL_FAILED_VERIFICATION_FAILURE: Install not allowed for file:///x")
+    }
+
+    private fun startToCommit(slug: String) {
         val request = InstallRequest(slug, slug, context.packageName, "9.9.9", "http://127.0.0.1:${server.localPort}/app.apk", 50_000)
         assertTrue(ApkInstaller(context).installsSilently(context.packageName))
         Installs.start(context, listOf(request))
         waitUntil("the first commit") { state(slug) == InstallState.Installing }
-        finish(slug, PackageInstaller.STATUS_FAILURE_ABORTED, "INSTALL_FAILED_VERIFICATION_FAILURE: Install not allowed for file:///x")
     }
 
+    private fun session() = context.packageManager.packageInstaller.mySessions.maxOf { it.sessionId }
+
+    /** Android's answer, the way it reaches Store. */
     private fun finish(slug: String, status: Int, message: String?) {
-        val session = context.packageManager.packageInstaller.mySessions.maxOf { it.sessionId }
-        Installs.onFinished(slug, session, SessionResult.from(status, message))
+        InstallResultReceiver().onReceive(
+            context,
+            Intent().putExtra(InstallResultReceiver.EXTRA_SLUG, slug)
+                .putExtra(PackageInstaller.EXTRA_SESSION_ID, session())
+                .putExtra(PackageInstaller.EXTRA_STATUS, status)
+                .putExtra(PackageInstaller.EXTRA_STATUS_MESSAGE, message)
+        )
     }
 
     @Test
@@ -109,6 +123,32 @@ class SecondTryTest {
             state("stopped") == null
         }
         assertFalse(committed)
+    }
+
+    @Test
+    fun `a silent update dropped without a question is asked about, without another tap`() {
+        startToCommit("dropped")
+        val first = session()
+        finish("dropped", PackageInstaller.STATUS_FAILURE_ABORTED, "INSTALL_FAILED_ABORTED: dropped")
+        waitUntil("the question") { session() > first }
+        Thread.sleep(300)
+        assertEquals("went on without the user's yes", 1, downloads)
+        Installs.onApproval(session(), Approval.GRANTED)
+        waitUntil("the second commit") { downloads == 2 && state("dropped") == InstallState.Installing }
+        finish("dropped", PackageInstaller.STATUS_SUCCESS, null)
+        waitUntil("the end") { state("dropped") == null }
+        assertEquals("Worked the second time. First: INSTALL_FAILED_ABORTED: dropped", InstallNotes.of(context, "dropped"))
+    }
+
+    @Test
+    fun `the user's no in Android's dialog ends it`() {
+        startToCommit("no")
+        Installs.onNeedsConfirmation("no", session(), Intent(), beforeDownload = false)
+        finish("no", PackageInstaller.STATUS_FAILURE_ABORTED, "INSTALL_FAILED_ABORTED: User rejected permissions")
+        waitUntil("the end") { state("no") == null }
+        Thread.sleep(300)
+        assertEquals(1, downloads)
+        assertNull(InstallNotes.of(context, "no"))
     }
 
     private companion object {

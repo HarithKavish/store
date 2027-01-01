@@ -32,7 +32,7 @@ class InstallResultReceiver : BroadcastReceiver() {
             return
         }
         val message = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE)
-        val result = SessionResult.from(status, message)
+        val result = Installs.tellApart(sessionId, SessionResult.from(status, message))
         InstallNotes.keep(context, slug, InstallNotes.wordsFor(result, message))
         Installs.onFinished(slug, sessionId, result)
     }
