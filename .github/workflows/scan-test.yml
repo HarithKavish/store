@@ -22,13 +22,14 @@ jobs:
           bash scan-test/make.sh com.harithkavish.scaninstaller 1 "Scan installer" three.ks apks/installer.apk scan-test/Installer.java
       - uses: actions/upload-artifact@v4
         with: { name: apks, path: apks }
-  first:
-    name: Phone 1 scans
+  repeat:
+    name: Repeat ${{ matrix.name }}
     needs: make
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: three, steps: "look:apks/b.apk look:apps/reweb/mobile/android/reweb-v0.0.5.apk look:apps/reweb/mobile/android/reweb-v0.0.6.apk look:apks/a1.apk" }
+          - { name: four, steps: "look:apks/control.apk look:apps/reweb/mobile/android/reweb-v0.0.6.apk look:apks/a2.apk" }
     uses: ./.github/workflows/scan-phone.yml
-    with: { name: one, steps: "look:apks/b.apk scan:apks/a1.apk scan:apps/reweb/mobile/android/reweb-v0.0.6.apk" }
-  second:
-    name: Phone 2, clean
-    needs: first
-    uses: ./.github/workflows/scan-phone.yml
-    with: { name: two, steps: "look:apks/control.apk look:apps/reweb/mobile/android/reweb-v0.0.6.apk look:apks/a1.apk look:apks/a2.apk look:apks/control.apk" }
+    with: { name: "${{ matrix.name }}", steps: "${{ matrix.steps }}" }
