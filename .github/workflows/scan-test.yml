@@ -1,5 +1,5 @@
 name: Scan test
-# An experiment, never merged: does a Play Protect scan on one phone count on another?
+# An experiment, never merged: what one tap on Update does in the Store app.
 on:
   push:
     branches: [feature/claude-scan-test]
@@ -8,34 +8,49 @@ permissions:
 jobs:
   make:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
         with: { persist-credentials: false }
+      - uses: actions/setup-java@v4
+        with: { java-version: '17', distribution: temurin }
       - run: |
-          mkdir apks
-          id=t$(openssl rand -hex 4)
-          bash scan-test/make.sh com.harithkavish.$id 1 "Scan test" one.ks apks/a1.apk
-          bash scan-test/make.sh com.harithkavish.$id 2 "Scan test" one.ks apks/a2.apk
-          bash scan-test/make.sh com.harithkavish.c$id 1 "Scan control" two.ks apks/control.apk
-          bash scan-test/make.sh com.harithkavish.b$id 1 "Scan extra" four.ks apks/b.apk
-          bash scan-test/make.sh com.harithkavish.scaninstaller 1 "Scan installer" three.ks apks/installer.apk scan-test/Installer.java
-      - name: Fetch the released ReWeb
-        env: { GH_TOKEN: "${{ github.token }}" }
-        run: |
-          gh release download v0.0.7 -R HarithKavish/ReWeb -p '*.apk' -O apks/reweb-v0.0.7.apk
-          sha256sum apks/reweb-v0.0.7.apk
+          python3 scan-test/patch-store.py && git diff --stat
+          cd mobile && chmod +x gradlew && ./gradlew assembleDebug --no-daemon -q
+          cp app/build/outputs/apk/debug/*.apk ../store.apk
       - uses: actions/upload-artifact@v4
-        with: { name: apks, path: apks }
-  scan:
+        with: { name: store, path: store.apk }
+  phone:
     needs: make
-    uses: ./.github/workflows/scan-phone.yml
-    with: { name: scan, steps: "look:apks/b.apk scan:apks/reweb-v0.0.7.apk" }
-  clean:
-    needs: scan
-    uses: ./.github/workflows/scan-phone.yml
-    with: { name: clean, steps: "look:apks/control.apk look:apks/reweb-v0.0.7.apk" }
-  update:
-    needs: scan
-    uses: ./.github/workflows/scan-phone.yml
-    with: { name: update, steps: "look:apks/control.apk look:apps/reweb/mobile/android/reweb-v0.0.6.apk look:apks/reweb-v0.0.7.apk" }
+    name: Android ${{ matrix.api }} ${{ matrix.who }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { api: 35, who: store }
+          - { api: 36, who: store }
+          - { api: 36, who: other }
+          - { api: "37.0", who: store }
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/download-artifact@v4
+        with: { name: store }
+      - run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          "$ANDROID_HOME"/cmdline-tools/latest/bin/sdkmanager --list 2>/dev/null | grep -E "system-images;android-3[67].*playstore.*x86_64" | cut -c1-90 | sort -u
+      - uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
+        with:
+          api-level: ${{ matrix.api }}
+          target: ${{ matrix.api == '37.0' && 'google_apis_playstore_ps16k' || 'google_apis_playstore' }}
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          emulator-options: -no-window -no-snapshot -noaudio -no-boot-anim -gpu swiftshader_indirect -dns-server 8.8.8.8,1.1.1.1
+          script: bash scan-test/store-phone.sh ${{ matrix.who }}
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: "phone-${{ matrix.api }}-${{ matrix.who }}", path: shots }
