@@ -14,7 +14,6 @@ adb install "$helpers/installer.apk"
 adb shell appops set --uid $I REQUEST_INSTALL_PACKAGES allow
 adb shell am start -n $I/scan.Main >/dev/null
 adb shell mkdir -p /sdcard/Android/data/$I/files
-# Play Protect lets everything through until it has finished starting.
 sleep 40
 
 tap() { # <screen> <text of the button>
@@ -32,12 +31,12 @@ P
   [ -n "$at" ] && adb shell input tap $at
 }
 
-scan() { # <apk>: sets $result
+scan() { # <apk> <tries>: sets $result
   local apk=$1 name package asked screen words last log
   package=$("$aapt2" dump packagename "$apk")
   name=$(basename "$apk" .apk)
   adb push "$apk" "/sdcard/Android/data/$I/files/$name.apk" >/dev/null
-  for try in 1 2 3; do
+  for try in $(seq 1 "$2"); do
     asked=no last="" log=shots/$name-$try.log
     adb uninstall "$package" >/dev/null 2>&1
     adb logcat -c
@@ -55,23 +54,35 @@ scan() { # <apk>: sets $result
     adb logcat -d > "$log"
     adb shell input keyevent HOME
     if [ $asked = yes ]; then result="scanned now"; return; fi
-    # 0: Google knows the file and it is fine.
-    if grep -qE "VerifyApps: Verification package=$package,.*response=0" "$log"; then result="already known"; return; fi
+    # Google's answers: 0 is known and safe, 15 is not worth asking about, 9 is unknown (Android
+    # did not wait for the question, so try again).
+    if grep -qE "VerifyApps: Verification package=$package,.*response=(0|15)" "$log"; then result="phones are not asked"; return; fi
     sleep 5
   done
   result="no answer"
 }
 
-scan "$helpers/fresh.apk"
-working=$result
-echo "brand-new file: $working"
-[ "$working" = "scanned now" ] || echo "::warning::Play Protect on the virtual phone did not ask about a brand-new file, so this scan proves nothing."
-{ echo "### Play Protect scan"; echo; echo "| File | Result |"; echo "|---|---|"; echo "| a brand-new file, as a check | $working |"; } >> "$summary"
+report() { # <name> <result>
+  echo "$1: $2"
+  echo "| $1 | $2 |" >> "$summary"
+}
+
+printf '### Play Protect scan\n\n| File | Result |\n|---|---|\n' >> "$summary"
+# Play Protect lets files through until it has finished starting, so wait until it asks about one
+# it cannot know. Each try needs its own file: after one try it is not new any more.
+for n in 1 2 3 4 5; do
+  scan "$helpers/fresh-$n.apk" 1
+  [ "$result" != "scanned now" ] || break
+done
+report "a brand-new file, before" "$result"
+before=$result
 for apk in "$apps"/*.apk; do
   [ -f "$apk" ] || continue
-  scan "$apk"
-  echo "$(basename "$apk"): $result"
-  echo "| $(basename "$apk") | $result |" >> "$summary"
+  scan "$apk" 3
+  report "$(basename "$apk")" "$result"
   [ "$result" != "no answer" ] || echo "::warning::$(basename "$apk") was not scanned; phones may ask about it."
 done
+scan "$helpers/fresh-6.apk" 1
+report "a brand-new file, after" "$result"
+[ "$before$result" = "scanned nowscanned now" ] || echo "::warning::Play Protect on the virtual phone did not ask about a brand-new file, so the results above prove little."
 exit 0

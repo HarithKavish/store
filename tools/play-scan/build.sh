@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Builds the two helpers of the Play Protect scan into the folder $1: installer.apk, which installs
-# a file the way Store does (adb install skips Play Protect), and fresh.apk, new bytes every time,
-# which shows that this phone's Play Protect does ask about a file it has never seen.
+# Builds the helpers of the Play Protect scan into the folder $1: installer.apk, which installs a
+# file the way Store does (adb install skips Play Protect), and fresh-1.apk to fresh-6.apk, new
+# bytes every time, which show that this phone's Play Protect does ask about a file it never saw.
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd) out=$(realpath "$1")
 tools=$(ls -d "$ANDROID_HOME"/build-tools/3[456].* | sort -V | tail -1)
@@ -31,7 +31,9 @@ permission='<uses-permission android:name="android.permission'
 build com.harithkavish.scaninstaller "Scan installer" "$here/Installer.java" \
   "$permission.REQUEST_INSTALL_PACKAGES\"/>$permission.QUERY_ALL_PACKAGES\"/>" "$out/installer.apk"
 
-id=$(openssl rand -hex 8)
 mkdir -p "$out/src"
-echo "package scan; public class Main extends android.app.Activity { public void onCreate(android.os.Bundle b) { super.onCreate(b); setTitle(\"$id\"); } }" > "$out/src/Main.java"
-build "com.harithkavish.fresh$id" "Scan check" "$out/src/Main.java" "" "$out/fresh.apk"
+for n in 1 2 3 4 5 6; do
+  id=$(openssl rand -hex 8)
+  echo "package scan; public class Main extends android.app.Activity { public void onCreate(android.os.Bundle b) { super.onCreate(b); setTitle(\"$id\"); } }" > "$out/src/Main.java"
+  build "com.harithkavish.fresh$id" "Scan check" "$out/src/Main.java" "" "$out/fresh-$n.apk"
+done
