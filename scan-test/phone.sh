@@ -9,9 +9,12 @@ adb shell dumpsys package com.android.vending | grep -m1 versionName
 I=com.harithkavish.scaninstaller
 adb install apks/installer.apk
 adb shell appops set $I REQUEST_INSTALL_PACKAGES allow
+adb shell appops set --uid $I REQUEST_INSTALL_PACKAGES allow
+echo "allowed: $(adb shell appops get $I REQUEST_INSTALL_PACKAGES | tr '\n' ' ')"
 adb shell am start -n $I/scan.Main >/dev/null
 adb shell mkdir -p /sdcard/Android/data/$I/files
 sleep 40
+echo "network: $(adb shell dumpsys connectivity | grep -c 'VALIDATED') validated, ping $(adb shell ping -c1 -W3 play.googleapis.com 2>&1 | head -1)"
 texts() { adb shell uiautomator dump /sdcard/u.xml >/dev/null 2>&1; adb shell cat /sdcard/u.xml 2>/dev/null; }
 tap() { # tap <xml> <text>
   local b; b=$(python3 - "$1" "$2" <<'P'
@@ -29,7 +32,7 @@ for step in "$@"; do
   f=$(basename "$apk"); adb push "$apk" /sdcard/Android/data/$I/files/$f >/dev/null
   adb logcat -c
   adb shell am start -n $I/scan.Main --es file $f >/dev/null
-  for n in $(seq 1 60); do
+  for n in $(seq 1 30); do
     adb logcat -d -s SCANINST:I | grep -q "done" && break
     x=$(texts); t=$(grep -o ' text="[^"]\+"' <<<"$x" | sed 's/ text=//' | tr '\n' ' ')
     if [ "$t" != "$last" ]; then echo "  [$tag] ${t:0:400}"; last=$t; adb exec-out screencap -p > "shots/$tag-$n.png"; fi
@@ -37,6 +40,8 @@ for step in "$@"; do
       asked=yes
       if [ "$mode" = scan ]; then tap "$x" "Scan app"; else tap "$x" "Don't install app" || tap "$x" "Don’t install app"; fi
     fi
+    if grep -qi "allow from this source" <<<"$t"; then tap "$x" "Allow from this source"; sleep 1; adb shell input keyevent BACK
+    elif grep -qi "unknown apps from this source" <<<"$t"; then tap "$x" "Settings"; fi
     for ok in "Install" "Update" "Got it" "OK"; do tap "$x" "$ok" && break; done
     sleep 3
   done
