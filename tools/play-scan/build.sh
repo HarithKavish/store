@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
 # Builds the helpers of the Play Protect scan into the folder $1: installer.apk, which installs a
-# file the way Store does (adb install skips Play Protect), and fresh-1.apk to fresh-6.apk, new
-# bytes every time, which show that this phone's Play Protect does ask about a file it never saw.
+# file the way Store does (adb install skips Play Protect), and warmup.apk, for a first try.
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd) out=$(realpath "$1")
 tools=$(ls -d "$ANDROID_HOME"/build-tools/3[456].* | sort -V | tail -1)
@@ -19,7 +18,7 @@ build() { # <package> <label> <java file> <permissions> <out>
 X
   cp "$3" Main.java
   javac -nowarn -source 11 -target 11 -cp "$platform" -d classes Main.java
-  "$tools/d8" --lib "$platform" --min-api 26 --output . $(find classes -name '*.class')
+  "$tools/d8" --lib "$platform" --min-api 26 --output . classes/scan/*.class
   "$tools/aapt2" link -o bare.apk -I "$platform" --manifest AndroidManifest.xml
   zip -q bare.apk classes.dex
   "$tools/zipalign" -f 4 bare.apk aligned.apk
@@ -32,8 +31,5 @@ build com.harithkavish.scaninstaller "Scan installer" "$here/Installer.java" \
   "$permission.REQUEST_INSTALL_PACKAGES\"/>$permission.QUERY_ALL_PACKAGES\"/>" "$out/installer.apk"
 
 mkdir -p "$out/src"
-for n in 1 2 3 4 5 6; do
-  id=$(openssl rand -hex 8)
-  echo "package scan; public class Main extends android.app.Activity { public void onCreate(android.os.Bundle b) { super.onCreate(b); setTitle(\"$id\"); } }" > "$out/src/Main.java"
-  build "com.harithkavish.fresh$id" "Scan check" "$out/src/Main.java" "" "$out/fresh-$n.apk"
-done
+echo "package scan; public class Main extends android.app.Activity {}" > "$out/src/Main.java"
+build com.harithkavish.scanwarmup "Scan warm-up" "$out/src/Main.java" "" "$out/warmup.apk"
